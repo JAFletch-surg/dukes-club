@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
-  BarChart3, Calendar, Newspaper, Video, Globe, UserCheck, Mic,
+  BarChart3, Calendar, CalendarDays, Newspaper, Video, Globe, UserCheck, Mic,
   GraduationCap, Users, Building2, Menu, Shield, ChevronLeft, Landmark, LogOut, Layout, FileText, X, Mail,
   MessageSquare, Radio, Activity
 } from 'lucide-react'
@@ -16,6 +16,7 @@ const navSections = [
     items: [
       { href: '/admin', label: 'Dashboard', icon: BarChart3, end: true },
       { href: '/admin/events', label: 'Events', icon: Calendar },
+      { href: '/admin/calendar', label: 'Calendar Dates', icon: CalendarDays },
       { href: '/admin/posts', label: 'News & Posts', icon: Newspaper },
       { href: '/admin/webinars', label: 'Live Webinars', icon: Radio },
       { href: '/admin/videos', label: 'Videos', icon: Video },

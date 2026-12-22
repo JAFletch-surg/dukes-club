@@ -29,6 +29,7 @@ The sidebar is organised into three sections:
 | ------------ | -------------------------------------------------- |
 | Dashboard    | Overview and statistics                            |
 | Events       | Create and manage events, applications, feedback   |
+| Calendar Dates | Key dates on the events calendar, singly or by CSV |
 | News & Posts | Publish articles and announcements                 |
 | Videos       | Manage the video library (Vimeo integration)       |
 | Podcasts     | Manage podcast episodes (Spotify integration)      |

@@ -213,3 +213,39 @@ A set of **default questions** is provided (overall rating, content quality, fac
 * Set a **certificate title** (e.g. "Certificate of Attendance").
 * Specify **CPD points** awarded.
 * Certificates are generated and available for download by attendees who completed the feedback form.
+
+## Calendar Dates
+
+The events calendar shows two things: published events, which appear automatically, and **key
+dates** such as FRCS exam sittings, application deadlines and other organisations' conferences.
+Key dates are managed at **Admin → Calendar Dates**. Do not add Dukes' Club events here, or they
+will show twice.
+
+### Adding one date
+
+Click **Add Date**, then enter a title, start date and category. The end date (for anything
+lasting more than a day), web link, description and **Members only** switch are optional. Changes
+appear on the calendar as soon as you save.
+
+### Uploading a CSV
+
+1. Click **Upload CSV**, then **Download template**.
+2. Open it in Excel, Numbers or Google Sheets and add one row per date. Rows whose title starts
+   with `EXAMPLE` are ignored, so the samples can stay or go.
+3. Save as CSV and choose the file. Nothing is saved until you have checked the preview and
+   pressed **Import**.
+
+| Column            | Required | Accepted values                                              |
+| ----------------- | -------- | ------------------------------------------------------------ |
+| `title`           | Yes      | Any text                                                     |
+| `start_date`      | Yes      | `DD/MM/YYYY` or `YYYY-MM-DD`                                 |
+| `end_date`        | No       | Same formats; leave blank for a single day                   |
+| `category`        | Yes      | `exam`, `deadline`, `conference` or `external`               |
+| `description`     | No       | Any text                                                     |
+| `url`             | No       | A web address                                                |
+| `is_members_only` | No       | `yes` or `no`; blank means no                                |
+
+Rows with problems are listed with their row number and left out of the import. Rows with the
+same title and start date as an existing date are skipped, so you can correct a file and upload
+it again without creating duplicates. The upload only adds dates; edit or delete existing ones
+in the list.
