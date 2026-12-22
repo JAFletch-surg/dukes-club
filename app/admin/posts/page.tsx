@@ -7,6 +7,7 @@ import {
   Image as ImageLucide, Video, Link2, Minus, AlignLeft, Eye, EyeOff, Calendar,
   Type, ChevronDown, Sparkles, FileText, Table2, Upload, Code2
 } from 'lucide-react'
+import { parseCsv } from '@/lib/csv'
 import { useSupabaseTable } from '@/lib/use-supabase-table'
 import { useImageUpload } from '@/lib/use-image-upload'
 import { createClient } from '@/lib/supabase/client'
@@ -274,45 +275,10 @@ function htmlToBlocks(html: string): Block[] {
   return blocks.length > 0 ? blocks : [{ type: 'paragraph', text: '' }]
 }
 
-/* ── CSV parsing for table blocks ────────────────────
-   RFC4180-style state machine: handles quoted fields containing commas or
-   newlines, escaped "" inside quoted fields, and CRLF/LF line endings.
-   Trims trailing blank lines and pads ragged rows to a rectangular grid. */
+/* ── CSV limits for table blocks ── */
 const MAX_CSV_BYTES = 2 * 1024 * 1024
 const MAX_CSV_ROWS = 200
 const MAX_CSV_COLS = 20
-
-function parseCsv(text: string): string[][] {
-  const rows: string[][] = []
-  let row: string[] = []
-  let field = ''
-  let inQuotes = false
-  let i = 0
-  const n = text.length
-
-  while (i < n) {
-    const char = text[i]
-    if (inQuotes) {
-      if (char === '"') {
-        if (text[i + 1] === '"') { field += '"'; i += 2; continue }
-        inQuotes = false; i++; continue
-      }
-      field += char; i++; continue
-    } else {
-      if (char === '"') { inQuotes = true; i++; continue }
-      if (char === ',') { row.push(field); field = ''; i++; continue }
-      if (char === '\r') { i++; continue }
-      if (char === '\n') { row.push(field); field = ''; rows.push(row); row = []; i++; continue }
-      field += char; i++; continue
-    }
-  }
-  if (field.length > 0 || row.length > 0) { row.push(field); rows.push(row) }
-
-  while (rows.length > 0 && rows[rows.length - 1].every(c => c.trim() === '')) rows.pop()
-
-  const maxCols = rows.reduce((m, r) => Math.max(m, r.length), 0)
-  return rows.map(r => r.length < maxCols ? [...r, ...Array(maxCols - r.length).fill('')] : r)
-}
 
 function BlockEditor({ blocks, onChange, onNotice }: { blocks: Block[]; onChange: (b: Block[]) => void; onNotice?: (msg: string, type?: 'ok' | 'error') => void }) {
   const { upload, uploading } = useImageUpload()

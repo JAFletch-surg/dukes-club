@@ -45,6 +45,19 @@ export function useSupabaseTable<T extends { id: string }>(
     return created
   }
 
+  /** Insert many rows in one request, so either all of them land or none do. */
+  const createMany = async (rows: Partial<T>[]) => {
+    if (rows.length === 0) return []
+    const { data: newRows, error: err } = await supabase
+      .from(table)
+      .insert(rows)
+      .select('*')
+    if (err) throw new Error(err.message)
+    const created = (newRows as T[]) || []
+    setData((d) => [...created, ...d])
+    return created
+  }
+
   const update = async (id: string, updates: Partial<T>) => {
     const { data: updated, error: err } = await supabase
       .from(table)
@@ -81,5 +94,5 @@ export function useSupabaseTable<T extends { id: string }>(
     setData((d) => d.filter((r) => r.id !== id))
   }
 
-  return { data, loading, error, refetch: fetchData, create, update, updateMany, remove }
+  return { data, loading, error, refetch: fetchData, create, createMany, update, updateMany, remove }
 }
