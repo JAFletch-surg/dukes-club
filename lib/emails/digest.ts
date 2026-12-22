@@ -6,6 +6,7 @@
 // admin preview and the real send agree on what a member would receive.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { bulletinWhen, londonToday, type BulletinCategory } from '@/lib/bulletin'
 
 export type DigestFrequency = 'weekly' | 'fortnightly' | 'monthly' | 'never'
 
@@ -46,6 +47,7 @@ const EVENT_HORIZON_DAYS: Record<Exclude<DigestFrequency, 'never'>, number> = {
 const MAX_EVENTS = 4
 const MAX_POSTS = 5
 const MAX_VIDEOS = 3
+const MAX_NOTICES = 4
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -55,6 +57,7 @@ export interface DigestPreferences {
   include_events: boolean
   include_news: boolean
   include_videos: boolean
+  include_bulletin: boolean
   news_categories: string[]
   unsubscribe_token: string
   last_sent_at: string | null
@@ -96,6 +99,20 @@ export interface DigestVideo {
   speaker: string | null
 }
 
+/** A notice from the members' bulletin board. */
+export interface DigestNotice {
+  id: string
+  title: string
+  slug: string
+  category: BulletinCategory
+  publishedAt: string
+  summary: string | null
+  organisation: string | null
+  location: string | null
+  /** Ready to print: the event's dates, or "Closes 3 Mar 2027". */
+  when: string | null
+}
+
 /**
  * Pool entries carry the admin's curation; the selection drops back to the
  * plain types, since the extra property is harmless to the template.
@@ -111,18 +128,21 @@ export interface DigestSettings {
   eventsAutofill: boolean
   postsAutofill: boolean
   videosAutofill: boolean
+  bulletinAutofill: boolean
 }
 
 export const DEFAULT_DIGEST_SETTINGS: DigestSettings = {
   eventsAutofill: true,
   postsAutofill: true,
   videosAutofill: true,
+  bulletinAutofill: true,
 }
 
 export interface DigestPool {
   events: Array<Ranked<Omit<DigestEvent, 'isNew'>> & { createdAt: string | null }>
   posts: Array<Ranked<DigestPost>>
   videos: Array<Ranked<DigestVideo>>
+  notices: Array<Ranked<DigestNotice>>
   settings: DigestSettings
 }
 
@@ -130,6 +150,7 @@ export interface DigestSelection {
   events: DigestEvent[]
   posts: DigestPost[]
   videos: DigestVideo[]
+  notices: DigestNotice[]
   /** Start of the "what's new" window this digest covers. */
   windowStart: Date
   isEmpty: boolean
@@ -163,14 +184,16 @@ export function isDue(prefs: Pick<DigestPreferences, 'frequency' | 'last_sent_at
 
 /** A member with no content types enabled has effectively opted out. */
 export function isSubscribed(
-  prefs: Pick<DigestPreferences, 'frequency' | 'include_events' | 'include_news' | 'include_videos'>
+  prefs: Pick<DigestPreferences, 'frequency' | 'include_events' | 'include_news' | 'include_videos' | 'include_bulletin'>
 ): boolean {
-  return prefs.frequency !== 'never' && (prefs.include_events || prefs.include_news || prefs.include_videos)
+  return prefs.frequency !== 'never' && (
+    prefs.include_events || prefs.include_news || prefs.include_videos || prefs.include_bulletin
+  )
 }
 
 /**
  * Fetch the shared pool of candidate content for a digest run: every upcoming
- * published event, every post and video published inside the longest window any
+ * published event, every post, video and live bulletin board notice published inside the longest window any
  * member could be owed, plus anything an admin has explicitly chosen and the
  * per-section auto-fill settings. Narrowed per member by `selectForMember`.
  */
@@ -182,7 +205,7 @@ export async function fetchDigestPool(supabase: SupabaseClient, now = new Date()
   // featuring a six-month-old video must not have it silently dropped for
   // falling outside the automatic lookback. `nullsFirst: false` then keeps
   // those rows at the front, so they survive the row limit too.
-  const [eventsResult, postsResult, videosResult, settingsResult] = await Promise.all([
+  const [eventsResult, postsResult, videosResult, noticesResult, settingsResult] = await Promise.all([
     supabase
       .from('events')
       .select('id, title, slug, starts_at, ends_at, location, event_type, featured_image_url, description_plain, created_at, digest_rank')
@@ -210,15 +233,27 @@ export async function fetchDigestPool(supabase: SupabaseClient, now = new Date()
       .order('digest_rank', { ascending: true, nullsFirst: false })
       .order('published_at', { ascending: false })
       .limit(30),
+    // Expired notices are excluded even when chosen: there is nothing left to
+    // respond to, and the link would lead to a page members can't open.
+    supabase
+      .from('bulletin_posts')
+      .select('id, title, slug, category, published_at, summary, body_plain, organisation, location, starts_on, ends_on, closes_on, digest_rank')
+      .eq('status', 'published')
+      .gte('expires_on', londonToday(now))
+      .or(`published_at.gte.${lookback.toISOString()},digest_rank.not.is.null`)
+      .order('digest_rank', { ascending: true, nullsFirst: false })
+      .order('published_at', { ascending: false })
+      .limit(30),
     supabase
       .from('digest_settings')
-      .select('events_autofill, posts_autofill, videos_autofill')
+      .select('events_autofill, posts_autofill, videos_autofill, bulletin_autofill')
       .maybeSingle(),
   ])
 
   if (eventsResult.error) throw new Error(`Failed to load events: ${eventsResult.error.message}`)
   if (postsResult.error) throw new Error(`Failed to load posts: ${postsResult.error.message}`)
   if (videosResult.error) throw new Error(`Failed to load videos: ${videosResult.error.message}`)
+  if (noticesResult.error) throw new Error(`Failed to load bulletin board notices: ${noticesResult.error.message}`)
 
   // A missing settings row means "nothing configured yet" — fall back to
   // topping every section up automatically rather than sending nothing.
@@ -227,6 +262,7 @@ export async function fetchDigestPool(supabase: SupabaseClient, now = new Date()
         eventsAutofill: settingsResult.data.events_autofill,
         postsAutofill: settingsResult.data.posts_autofill,
         videosAutofill: settingsResult.data.videos_autofill,
+        bulletinAutofill: settingsResult.data.bulletin_autofill,
       }
     : DEFAULT_DIGEST_SETTINGS
 
@@ -266,6 +302,18 @@ export async function fetchDigestPool(supabase: SupabaseClient, now = new Date()
       speaker: v.speaker,
       digestRank: v.digest_rank,
     })),
+    notices: (noticesResult.data || []).map((n) => ({
+      id: n.id,
+      title: n.title,
+      slug: n.slug,
+      category: n.category,
+      publishedAt: n.published_at,
+      summary: toPlainSummary(n.summary || n.body_plain, 140),
+      organisation: n.organisation,
+      location: n.location,
+      when: bulletinWhen(n),
+      digestRank: n.digest_rank,
+    })),
     settings,
   }
 }
@@ -291,7 +339,7 @@ function partition<T extends { digestRank: number | null }>(items: T[]): { chose
  *    since your last digest" window entirely, which is what makes choosing an
  *    override rather than a hint. Curating three videos means everyone gets
  *    those three, not a per-member subset of them.
- *  - **Automatic items are windowed.** News and videos only appear if published
+ *  - **Automatic items are windowed.** News, videos and notices only appear if published
  *    since that member's last digest (capped at 60 days, so a new or dormant
  *    member gets a sample rather than the archive). Events are forward-looking
  *    instead: those coming up inside a horizon scaled to their cadence, so a
@@ -338,6 +386,17 @@ export function selectForMember(pool: DigestPool, prefs: DigestPreferences, now 
       ].slice(0, MAX_VIDEOS)
     : []
 
+  // ── Bulletin board
+  const noticeParts = partition(pool.notices)
+  const notices = prefs.include_bulletin
+    ? [
+        ...noticeParts.chosen,
+        ...(pool.settings.bulletinAutofill
+          ? noticeParts.automatic.filter((n) => new Date(n.publishedAt) > windowStart)
+          : []),
+      ].slice(0, MAX_NOTICES)
+    : []
+
   // ── Events
   const eventHorizon = new Date(now.getTime() + EVENT_HORIZON_DAYS[frequency] * DAY_MS)
   const eventParts = partition(pool.events)
@@ -359,7 +418,8 @@ export function selectForMember(pool: DigestPool, prefs: DigestPreferences, now 
     events,
     posts,
     videos,
+    notices,
     windowStart,
-    isEmpty: events.length === 0 && posts.length === 0 && videos.length === 0,
+    isEmpty: events.length === 0 && posts.length === 0 && videos.length === 0 && notices.length === 0,
   }
 }

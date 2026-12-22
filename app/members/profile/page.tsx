@@ -110,7 +110,7 @@ const MemberProfile = () => {
     const loadDigestPrefs = async () => {
       const { data } = await supabase
         .from('digest_preferences')
-        .select('frequency, include_events, include_news, include_videos, news_categories')
+        .select('frequency, include_events, include_news, include_videos, include_bulletin, news_categories')
         .eq('user_id', user.id)
         .maybeSingle();
 
@@ -124,6 +124,7 @@ const MemberProfile = () => {
           includeEvents: data.include_events,
           includeNews: data.include_news,
           includeVideos: data.include_videos,
+          includeBulletin: data.include_bulletin,
           newsCategories: data.news_categories || [],
         });
       }
@@ -149,6 +150,7 @@ const MemberProfile = () => {
         include_events: digestPrefs.includeEvents,
         include_news: digestPrefs.includeNews,
         include_videos: digestPrefs.includeVideos,
+        include_bulletin: digestPrefs.includeBulletin,
         news_categories: digestPrefs.newsCategories,
       }, { onConflict: 'user_id' });
 

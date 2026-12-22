@@ -8,7 +8,7 @@ nav_order: 10
 
 ## The Round-Up
 
-The round-up is a regular email highlighting upcoming events, new posts and new videos from the
+The round-up is a regular email highlighting upcoming events, new posts, bulletin board notices and new videos from the
 site, with links straight to each one. You are subscribed weekly by default, and you can change or stop it at any
 time.
 
@@ -20,7 +20,7 @@ link at the bottom of any round-up email — that one works without signing in.
 You can set:
 
 * **How often** — Weekly, Fortnightly (every 2 weeks), Monthly (every 4 weeks), or Never.
-* **What it includes** — Upcoming events, news and blog posts, and new videos from the members'
+* **What it includes** — Upcoming events, news and blog posts, bulletin board notices, and new videos from the members'
   video library. Switch any of them off individually.
 * **Which news categories** — Leave all unselected to receive everything, or pick specific
   categories such as Careers or Research to narrow it down.

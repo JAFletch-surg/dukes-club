@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Video, HelpCircle, Calendar, BarChart3, Play, MapPin, ArrowRight, Clock, Check, X as XIcon, Loader2, AlertCircle, Award, MessageSquare, ExternalLink, ShieldCheck, Newspaper } from "lucide-react";
 import { useAuth } from "@/lib/use-auth";
 import { useEffect, useState } from "react";
+import { NoticeCard } from "@/components/bulletin/notice-card";
+import { BULLETIN_CARD_COLUMNS, londonToday, type BulletinCard } from "@/lib/bulletin";
 import { createClient } from "@/lib/supabase/client";
 import EventsCalendar from "@/components/EventsCalendar";
 import FeedbackCtaCard from "@/components/members/feedback/FeedbackCtaCard";
@@ -37,6 +39,7 @@ const MembersDashboard = () => {
   const [unreadCount, setUnreadCount] = useState(0);
   const [videoStats, setVideoStats] = useState<{ completedCount: number; minutesWatched: number } | null>(null);
   const [latestNews, setLatestNews] = useState<any[]>([]);
+  const [notices, setNotices] = useState<BulletinCard[]>([]);
   // null while unknown, so the feedback card can't flash for someone who has
   // already answered.
   const [hasSiteFeedback, setHasSiteFeedback] = useState<boolean | null>(null);
@@ -101,6 +104,18 @@ const MembersDashboard = () => {
 
         if (newsErr) console.error('[Dashboard] News error:', newsErr.message);
         if (news) setLatestNews(news);
+
+        // Fetch the newest bulletin board notices
+        const { data: board, error: boardErr } = await supabase
+          .from('bulletin_posts')
+          .select(BULLETIN_CARD_COLUMNS)
+          .eq('status', 'published')
+          .gte('expires_on', londonToday())
+          .order('published_at', { ascending: false })
+          .limit(4);
+
+        if (boardErr) console.error('[Dashboard] Bulletin error:', boardErr.message);
+        if (board) setNotices(board as unknown as BulletinCard[]);
 
         // Fetch user's event bookings and question stats
         if (user) {
@@ -549,6 +564,19 @@ const MembersDashboard = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Bulletin board */}
+      {notices.length > 0 && (
+        <section aria-labelledby="dash-bulletin" className="bb-cork px-4 sm:px-5 pt-4 pb-6">
+          <div className="flex items-center justify-between gap-3 mb-6">
+            <h2 id="dash-bulletin" className="text-base font-bold text-navy bg-white px-3 py-1 rounded-[2px] shadow-md">Bulletin Board</h2>
+            <Link href="/members/bulletin" className="text-[13px] font-semibold text-navy bg-white px-3 py-1.5 rounded-[2px] shadow-md hover:underline whitespace-nowrap">See all</Link>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 items-start">
+            {notices.map((n, i) => <NoticeCard key={n.id} post={n} index={i} today={londonToday()} compact />)}
+          </div>
+        </section>
+      )}
 
       {/* Latest News */}
       <Card className="border">

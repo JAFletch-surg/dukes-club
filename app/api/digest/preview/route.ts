@@ -49,6 +49,7 @@ export async function GET(request: NextRequest) {
       include_events: true,
       include_news: true,
       include_videos: true,
+      include_bulletin: true,
       news_categories: [],
       unsubscribe_token: 'preview-token',
       last_sent_at: null,
@@ -61,6 +62,7 @@ export async function GET(request: NextRequest) {
       events: selection.events,
       posts: selection.posts,
       videos: selection.videos,
+      notices: selection.notices,
       siteUrl: SITE_URL,
       manageUrl: manageUrl(prefs.unsubscribe_token),
       unsubscribeUrl: unsubscribeUrl(prefs.unsubscribe_token),
@@ -74,6 +76,7 @@ export async function GET(request: NextRequest) {
       eventCount: selection.events.length,
       postCount: selection.posts.length,
       videoCount: selection.videos.length,
+      bulletinCount: selection.notices.length,
       isEmpty: selection.isEmpty,
       windowStart: selection.windowStart.toISOString(),
     })

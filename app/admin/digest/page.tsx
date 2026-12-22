@@ -38,6 +38,7 @@ interface SendRow {
   event_count: number
   post_count: number
   video_count: number | null
+  bulletin_count: number | null
   status: string
   error: string | null
 }
@@ -48,6 +49,7 @@ interface Preview {
   eventCount: number
   postCount: number
   videoCount: number
+  bulletinCount: number
   isEmpty: boolean
 }
 
@@ -107,7 +109,7 @@ export default function AdminDigestPage() {
 
     const { data } = await supabase
       .from('digest_sends')
-      .select('id, sent_at, frequency, event_count, post_count, video_count, status, error')
+      .select('id, sent_at, frequency, event_count, post_count, video_count, bulletin_count, status, error')
       .order('sent_at', { ascending: false })
       .limit(15)
 
@@ -208,7 +210,7 @@ export default function AdminDigestPage() {
         <div>
           <h1 className="text-2xl md:text-[28px] font-bold text-[#0F1F3D]">Round-Up Email</h1>
           <p className="text-sm text-[#504F58] mt-1">
-            The recurring digest of upcoming events, new posts and new videos sent to members
+            The recurring digest of upcoming events, new posts, bulletin board notices and new videos sent to members
           </p>
         </div>
         <button
@@ -288,6 +290,7 @@ export default function AdminDigestPage() {
                   <span style={badgeStyle('#EFF6FF', '#2563EB')}>{preview.eventCount} events</span>
                   <span style={badgeStyle('#FFF7ED', '#C2410C')}>{preview.postCount} posts</span>
                   <span style={badgeStyle('#F5F3FF', '#7C3AED')}>{preview.videoCount} videos</span>
+                  <span style={badgeStyle('#FFF6C9', '#7A5200')}>{preview.bulletinCount} notices</span>
                 </div>
               </div>
               {preview.isEmpty ? (
@@ -295,7 +298,7 @@ export default function AdminDigestPage() {
                   <Inbox size={36} color="#D1D1D6" className="mx-auto mb-3" />
                   <p className="text-[15px] font-semibold text-[#181820]">Nothing to send right now</p>
                   <p className="text-sm text-[#504F58] mt-1 max-w-sm mx-auto">
-                    There are no upcoming events, recent posts or new videos for this cadence, so
+                    There are no upcoming events, recent posts, notices or new videos for this cadence, so
                     the run would skip everyone rather than send an empty email.
                   </p>
                 </div>
@@ -463,7 +466,7 @@ export default function AdminDigestPage() {
                       </td>
                       <td className="px-4 py-3 text-[#504F58] capitalize">{row.frequency || '—'}</td>
                       <td className="px-4 py-3 text-[#504F58]">
-                        {row.event_count} events · {row.post_count} posts · {row.video_count ?? 0} videos
+                        {row.event_count} events · {row.post_count} posts · {row.video_count ?? 0} videos · {row.bulletin_count ?? 0} notices
                       </td>
                       <td className="px-4 py-3">
                         <span style={statusBadge(row.status)}>

@@ -12,6 +12,15 @@ After logging in, you can access the member portal at `/members`.
 
 An overview of your activity: upcoming events, recent videos, exam prep stats, and quick links to key sections.
 
+## Bulletin Board
+
+**Bulletin Board** in the menu shows external events and courses, surveys, research opportunities and
+jobs shared by the Dukes' Club team. Filter by category, search, or sort by the soonest date, then
+open a notice for the details and how to respond. Notices come down once they have closed or finished.
+
+New notices are also included in your [round-up email](email-preferences.md). To suggest one, contact
+the Dukes' Club team.
+
 ## Giving feedback on the site
 
 From time to time a card appears on your dashboard inviting you to fill in a short questionnaire

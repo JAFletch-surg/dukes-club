@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation'
 import {
   BarChart3, Calendar, CalendarDays, Newspaper, Video, Globe, UserCheck, Mic,
   GraduationCap, Users, Building2, Menu, Shield, ChevronLeft, Landmark, LogOut, Layout, FileText, X, Mail,
-  MessageSquare, Radio, Activity
+  MessageSquare, Radio, Activity, Pin
 } from 'lucide-react'
 import { useAuth } from '@/lib/use-auth'
 
@@ -18,6 +18,7 @@ const navSections = [
       { href: '/admin/events', label: 'Events', icon: Calendar },
       { href: '/admin/calendar', label: 'Calendar Dates', icon: CalendarDays },
       { href: '/admin/posts', label: 'News & Posts', icon: Newspaper },
+      { href: '/admin/bulletin', label: 'Bulletin Board', icon: Pin },
       { href: '/admin/webinars', label: 'Live Webinars', icon: Radio },
       { href: '/admin/videos', label: 'Videos', icon: Video },
       { href: '/admin/podcasts', label: 'Podcasts', icon: Mic },
