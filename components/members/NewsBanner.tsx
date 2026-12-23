@@ -7,7 +7,7 @@ import BannerStrip from '@/components/members/BannerStrip'
 import { DISMISSED_COOKIE, type MemberBanner } from '@/lib/member-banners'
 
 const ONE_YEAR = 60 * 60 * 24 * 365
-const buttonCls = 'flex h-7 w-7 items-center justify-center rounded-md text-navy-foreground/70 hover:bg-navy-foreground/10 hover:text-navy-foreground'
+const buttonCls = 'flex h-7 w-7 items-center justify-center rounded-md text-primary-foreground hover:bg-primary-foreground/15'
 
 /**
  * The strip at the top of every members' page. app/members/layout.tsx loads the
@@ -49,7 +49,7 @@ export default function NewsBanner({ banners, initialDismissed }: {
                 <button type="button" onClick={() => step(-1)} aria-label="Previous news item" className={buttonCls}>
                   <ChevronLeft size={16} />
                 </button>
-                <span aria-live="polite" className="text-xs tabular-nums text-navy-foreground/70">
+                <span aria-live="polite" className="text-xs tabular-nums text-primary-foreground">
                   {current + 1}/{visible.length}
                 </span>
                 <button type="button" onClick={() => step(1)} aria-label="Next news item" className={buttonCls}>
