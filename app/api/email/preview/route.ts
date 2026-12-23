@@ -109,6 +109,19 @@ export async function GET(request: NextRequest) {
           isNew: false,
         },
       ],
+      notices: [
+        {
+          id: '1',
+          title: 'Research Fellow in Colorectal Surgery',
+          slug: 'research-fellow-in-colorectal-surgery',
+          category: 'job',
+          publishedAt: '2026-03-03T10:00:00Z',
+          summary: 'A one-year post with the option of an MD.',
+          organisation: 'University of Birmingham',
+          location: 'Birmingham',
+          when: 'Closes 30 Apr 2026',
+        },
+      ],
       posts: [
         {
           id: '1',

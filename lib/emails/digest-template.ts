@@ -10,8 +10,9 @@
 // client — the <style> block below is progressive enhancement only), no
 // background images, and nothing that breaks when images are blocked.
 
+import { BULLETIN_CATEGORIES } from '@/lib/bulletin'
 import { escapeHtml, LOGO_URL } from './templates'
-import type { DigestEvent, DigestFrequency, DigestPost, DigestVideo } from './digest'
+import type { DigestEvent, DigestFrequency, DigestNotice, DigestPost, DigestVideo } from './digest'
 
 const NAVY = '#0F1F3D'
 const GOLD = '#E5A718'
@@ -230,14 +231,43 @@ function videoCard(video: DigestVideo, siteUrl: string): string {
     </tr>`
 }
 
+/** Bulletin board notice: a slip of coloured paper, matching its category on the board. */
+function noticeCard(notice: DigestNotice, siteUrl: string): string {
+  const url = `${siteUrl}/members/bulletin/${encodeURIComponent(notice.slug)}`
+  const { label, paper, ink } = BULLETIN_CATEGORIES[notice.category]
+  const meta = [notice.when, notice.organisation, notice.location].filter(Boolean).join(' · ')
+
+  return `
+    <tr>
+      <td style="padding-bottom:12px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${paper};border:1px solid ${CARD_BORDER};border-top:4px solid ${ink};">
+          <tr>
+            <td style="padding:16px 20px 18px;font-family:${FONT};">
+              <div style="margin-bottom:8px;">${pill(label, '#FFFFFF', ink)}</div>
+              <a href="${url}" target="_blank" style="display:block;font-size:16px;font-weight:700;color:${NAVY};text-decoration:none;line-height:1.35;margin-bottom:4px;">
+                ${escapeHtml(notice.title)}
+              </a>
+              ${meta ? `<p style="margin:0 0 6px;font-size:13px;font-weight:600;color:${ink};line-height:1.6;">${escapeHtml(meta)}</p>` : ''}
+              ${notice.summary ? `<p style="margin:0 0 6px;font-size:13px;color:${BODY_TEXT};line-height:1.6;">${escapeHtml(notice.summary)}</p>` : ''}
+              <a href="${url}" target="_blank" style="display:inline-block;margin-top:6px;font-size:13px;font-weight:700;color:${NAVY};text-decoration:none;border-bottom:2px solid ${GOLD};padding-bottom:1px;">
+                Read&nbsp;the&nbsp;notice&nbsp;&rarr;
+              </a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>`
+}
+
 /** Human summary of what's inside — used for the intro line and the subject. */
-function summarise(events: DigestEvent[], posts: DigestPost[], videos: DigestVideo[]): string {
+function summarise({ events, posts, videos, notices }: Pick<DigestEmailParams, 'events' | 'posts' | 'videos' | 'notices'>): string {
   const parts: string[] = []
   if (events.length) parts.push(`${events.length} upcoming ${events.length === 1 ? 'event' : 'events'}`)
   if (posts.length) parts.push(`${posts.length} new ${posts.length === 1 ? 'post' : 'posts'}`)
+  if (notices.length) parts.push(`${notices.length} bulletin board ${notices.length === 1 ? 'notice' : 'notices'}`)
   if (videos.length) parts.push(`${videos.length} new ${videos.length === 1 ? 'video' : 'videos'}`)
 
-  // "a, b and c" rather than "a and b and c" once there are three sections.
+  // "a, b and c" rather than "a and b and c" once there are three or more.
   if (parts.length <= 1) return parts.join('')
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
 }
@@ -248,6 +278,7 @@ export interface DigestEmailParams {
   events: DigestEvent[]
   posts: DigestPost[]
   videos: DigestVideo[]
+  notices: DigestNotice[]
   siteUrl: string
   /** Preference centre link, token-scoped so it works without a login. */
   manageUrl: string
@@ -258,13 +289,13 @@ export interface DigestEmailParams {
 }
 
 export function digestEmail(params: DigestEmailParams): { subject: string; html: string; text: string } {
-  const { name, frequency, events, posts, videos, siteUrl, manageUrl, unsubscribeUrl } = params
+  const { name, frequency, events, posts, videos, notices, siteUrl, manageUrl, unsubscribeUrl } = params
   const issueDate = params.issueDate || new Date()
   const firstName = escapeHtml((name || '').trim().split(' ')[0] || 'there')
 
-  const summary = summarise(events, posts, videos)
-  const lead = events[0]?.title || posts[0]?.title || videos[0]?.title || ''
-  const itemCount = events.length + posts.length + videos.length
+  const summary = summarise(params)
+  const lead = events[0]?.title || posts[0]?.title || notices[0]?.title || videos[0]?.title || ''
+  const itemCount = events.length + posts.length + notices.length + videos.length
 
   const subject = lead
     ? `${lead}${itemCount > 1 ? ` + ${itemCount - 1} more` : ''} — Dukes' Club round-up`
@@ -370,6 +401,18 @@ export function digestEmail(params: DigestEmailParams): { subject: string; html:
                   </tr>
                 ` : ''}
 
+                ${notices.length ? `
+                  ${sectionHeading('From the bulletin board', notices.length)}
+                  ${notices.map((n) => noticeCard(n, siteUrl)).join('')}
+                  <tr>
+                    <td style="padding:4px 0 0;">
+                      <a href="${siteUrl}/members/bulletin" target="_blank" style="font-family:${FONT};font-size:13px;font-weight:600;color:${MUTED};text-decoration:none;">
+                        See the whole bulletin board &rarr;
+                      </a>
+                    </td>
+                  </tr>
+                ` : ''}
+
                 ${videos.length ? `
                   ${sectionHeading('New in the video library', videos.length)}
                   ${videos.map((v) => videoCard(v, siteUrl)).join('')}
@@ -444,7 +487,7 @@ export function digestEmail(params: DigestEmailParams): { subject: string; html:
  * the version screen-reader and text-only clients actually get.
  */
 function digestText(params: DigestEmailParams, issueLine: string): string {
-  const { name, frequency, events, posts, videos, siteUrl, manageUrl, unsubscribeUrl } = params
+  const { name, frequency, events, posts, videos, notices, siteUrl, manageUrl, unsubscribeUrl } = params
   const firstName = (name || '').trim().split(' ')[0] || 'there'
   const lines: string[] = []
 
@@ -472,6 +515,19 @@ function digestText(params: DigestEmailParams, issueLine: string): string {
       lines.push(`* ${post.title}`)
       if (post.excerpt) lines.push(`  ${post.excerpt}`)
       lines.push(`  ${post.slug ? `${siteUrl}/news/${encodeURIComponent(post.slug)}` : `${siteUrl}/news`}`)
+      lines.push('')
+    }
+  }
+
+  if (notices.length) {
+    lines.push('FROM THE BULLETIN BOARD')
+    lines.push('-----------------------')
+    for (const notice of notices) {
+      lines.push(`* ${notice.title} (${BULLETIN_CATEGORIES[notice.category].label})`)
+      const meta = [notice.when, notice.organisation, notice.location].filter(Boolean).join(' · ')
+      if (meta) lines.push(`  ${meta}`)
+      if (notice.summary) lines.push(`  ${notice.summary}`)
+      lines.push(`  ${siteUrl}/members/bulletin/${encodeURIComponent(notice.slug)}`)
       lines.push('')
     }
   }

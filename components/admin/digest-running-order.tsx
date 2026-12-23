@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { londonToday } from '@/lib/bulletin'
 import { ArrowUp, ArrowDown, X, Plus, Loader, ListOrdered, AlertTriangle, Search } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 
@@ -23,7 +24,7 @@ interface OrderItem {
   digest_rank: number | null
 }
 
-type SectionKey = 'events' | 'posts' | 'videos'
+type SectionKey = 'events' | 'posts' | 'videos' | 'bulletin'
 
 interface SectionConfig {
   key: SectionKey
@@ -59,6 +60,16 @@ const SECTIONS: SectionConfig[] = [
     autofillHint: 'whatever has been published since each member last heard from you',
   },
   {
+    key: 'bulletin',
+    table: 'bulletin_posts',
+    label: 'From the bulletin board',
+    noun: 'notice',
+    limit: 4,
+    dateField: 'published_at',
+    autofillColumn: 'bulletin_autofill',
+    autofillHint: 'whatever has been pinned up since each member last heard from you',
+  },
+  {
     key: 'videos',
     table: 'videos',
     label: 'New in the video library',
@@ -85,9 +96,9 @@ function isMissingTable(error: { code?: string; message?: string } | null): bool
 
 export default function DigestRunningOrder() {
   const supabase = createClient()
-  const [sections, setSections] = useState<Record<SectionKey, OrderItem[]>>({ events: [], posts: [], videos: [] })
-  const [autofill, setAutofill] = useState<AutofillState>({ events: true, posts: true, videos: true })
-  const [search, setSearch] = useState<Record<SectionKey, string>>({ events: '', posts: '', videos: '' })
+  const [sections, setSections] = useState<Record<SectionKey, OrderItem[]>>({ events: [], posts: [], videos: [], bulletin: [] })
+  const [autofill, setAutofill] = useState<AutofillState>({ events: true, posts: true, videos: true, bulletin: true })
+  const [search, setSearch] = useState<Record<SectionKey, string>>({ events: '', posts: '', videos: '', bulletin: '' })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -102,7 +113,7 @@ export default function DigestRunningOrder() {
     // Chosen rows are fetched regardless of the date window, matching the
     // sender — otherwise an older featured video would vanish from this list
     // while still going out in the email.
-    const [events, posts, videos, settings] = await Promise.all([
+    const [events, posts, videos, bulletin, settings] = await Promise.all([
       supabase
         .from('events')
         .select('id, title, starts_at, digest_rank')
@@ -130,10 +141,19 @@ export default function DigestRunningOrder() {
         .order('digest_rank', { ascending: true, nullsFirst: false })
         .order('published_at', { ascending: false })
         .limit(40),
-      supabase.from('digest_settings').select('events_autofill, posts_autofill, videos_autofill').maybeSingle(),
+      supabase
+        .from('bulletin_posts')
+        .select('id, title, published_at, digest_rank')
+        .eq('status', 'published')
+        .gte('expires_on', londonToday(now))
+        .or(`published_at.gte.${lookback},digest_rank.not.is.null`)
+        .order('digest_rank', { ascending: true, nullsFirst: false })
+        .order('published_at', { ascending: false })
+        .limit(40),
+      supabase.from('digest_settings').select('events_autofill, posts_autofill, videos_autofill, bulletin_autofill').maybeSingle(),
     ])
 
-    const firstError = events.error || posts.error || videos.error
+    const firstError = events.error || posts.error || videos.error || bulletin.error
     if (firstError) setError(`Could not load the running order: ${firstError.message}`)
 
     const shape = (rows: Array<Record<string, unknown>> | null, dateField: string): OrderItem[] =>
@@ -148,6 +168,7 @@ export default function DigestRunningOrder() {
       events: shape(events.data, 'starts_at'),
       posts: shape(posts.data, 'published_at'),
       videos: shape(videos.data, 'published_at'),
+      bulletin: shape(bulletin.data, 'published_at'),
     })
 
     // Report a missing settings table up front rather than letting the first
@@ -162,6 +183,7 @@ export default function DigestRunningOrder() {
         events: settings.data.events_autofill,
         posts: settings.data.posts_autofill,
         videos: settings.data.videos_autofill,
+        bulletin: settings.data.bulletin_autofill,
       })
     }
     setLoading(false)
@@ -175,11 +197,15 @@ export default function DigestRunningOrder() {
     setSearch((prev) => ({ ...prev, [config.key]: query }))
     if (query.trim().length < 2) return
 
-    const { data, error: searchError } = await supabase
+    let request = supabase
       .from(config.table)
       .select(`id, title, ${config.dateField}, digest_rank`)
       .eq('status', 'published')
       .ilike('title', `%${query.trim()}%`)
+    // The sender leaves expired notices out, so don't offer them here.
+    if (config.key === 'bulletin') request = request.gte('expires_on', londonToday())
+
+    const { data, error: searchError } = await request
       .order(config.dateField, { ascending: false })
       .limit(20)
 

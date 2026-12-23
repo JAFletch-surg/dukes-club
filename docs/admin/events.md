@@ -249,3 +249,6 @@ Rows with problems are listed with their row number and left out of the import. 
 same title and start date as an existing date are skipped, so you can correct a file and upload
 it again without creating duplicates. The upload only adds dates; edit or delete existing ones
 in the list.
+
+Rows marked **Bulletin Board** come from a [bulletin board notice](bulletin-board.md). Edit or remove
+them there.

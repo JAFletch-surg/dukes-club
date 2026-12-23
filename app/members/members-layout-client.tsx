@@ -7,7 +7,7 @@ import GlobalSearch from "@/components/members/GlobalSearch";
 import {
   Home, Video, Play, Mic, BookOpen, FileText, Globe, Users,
   Settings, ArrowLeft, LogOut, Menu, X, ShieldCheck, ExternalLink, Award, MessageSquare, Calendar,
-  Shield, Layout,
+  Shield, Layout, Pin,
 } from "lucide-react";
 
 import { useAuth } from "@/lib/use-auth";
@@ -33,6 +33,7 @@ const navSections = [
   {
     label: "NETWORK",
     items: [
+      { title: "Bulletin Board", path: "/members/bulletin", icon: Pin },
       { title: "Fellowships", path: "/members/fellowships", icon: Globe },
       { title: "Member Directory", path: "/members/directory", icon: Users },
       { title: "Messages", path: "/members/messages", icon: MessageSquare },

@@ -12,9 +12,11 @@ export interface CalendarDate {
   category: string
   url: string | null
   is_members_only: boolean
+  /** Set when the row was added by a bulletin board notice. */
+  bulletin_post_id?: string | null
 }
 
-export type CalendarDateInput = Omit<CalendarDate, 'id'>
+export type CalendarDateInput = Omit<CalendarDate, 'id' | 'bulletin_post_id'>
 
 /** Labels and colours match the legend in components/EventsCalendar.tsx. */
 export const CALENDAR_CATEGORIES = [
@@ -58,8 +60,8 @@ export function parseCalendarDay(raw: string): string | null {
   return date.toISOString().slice(0, 10)
 }
 
-/** Only http(s) links are allowed because the calendar renders them as an href. */
-function parseUrl(raw: string): string | null {
+/** Only http(s) links are allowed because these are rendered as an href. */
+export function parseUrl(raw: string): string | null {
   const s = raw.trim()
   const withScheme = /^[a-z][a-z\d+.-]*:/i.test(s) ? s : `https://${s}`
   try {

@@ -1,6 +1,6 @@
 'use client'
 
-import { Calendar, Newspaper, Video, Check } from 'lucide-react'
+import { Calendar, Newspaper, Pin, Video, Check } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
@@ -12,6 +12,7 @@ export interface DigestPreferenceValue {
   includeEvents: boolean
   includeNews: boolean
   includeVideos: boolean
+  includeBulletin: boolean
   /** Empty means every category. */
   newsCategories: string[]
 }
@@ -21,6 +22,7 @@ export const DEFAULT_DIGEST_PREFERENCES: DigestPreferenceValue = {
   includeEvents: true,
   includeNews: true,
   includeVideos: true,
+  includeBulletin: true,
   newsCategories: [],
 }
 
@@ -62,7 +64,7 @@ export function DigestPreferenceFields({
         <div>
           <Label className="text-sm font-medium">How often would you like the round-up?</Label>
           <p className="text-xs text-muted-foreground mt-1">
-            A summary of upcoming events, new posts and new videos, with links straight to them.
+            A summary of upcoming events, new posts, bulletin board notices and new videos, with links straight to them.
           </p>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -203,9 +205,27 @@ export function DigestPreferenceFields({
               />
             </div>
 
-            {!value.includeEvents && !value.includeNews && !value.includeVideos && (
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <Pin size={18} className="text-muted-foreground mt-0.5 shrink-0" />
+                <div>
+                  <p className="text-sm font-medium text-foreground">Bulletin board</p>
+                  <p className="text-xs text-muted-foreground">
+                    External courses, surveys, research and jobs posted for members
+                  </p>
+                </div>
+              </div>
+              <Switch
+                checked={value.includeBulletin}
+                disabled={disabled}
+                aria-label="Bulletin board"
+                onCheckedChange={(checked) => onChange({ ...value, includeBulletin: checked })}
+              />
+            </div>
+
+            {!value.includeEvents && !value.includeNews && !value.includeVideos && !value.includeBulletin && (
               <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
-                With all three switched off there&rsquo;s nothing left to send, so you
+                With everything switched off there&rsquo;s nothing left to send, so you
                 won&rsquo;t receive the round-up at all.
               </p>
             )}

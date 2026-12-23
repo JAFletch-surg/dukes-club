@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import {
   AlertCircle, CalendarDays, CheckCircle, Download, Edit, ExternalLink, Loader, Lock, Plus, Save, Trash2, Upload, X,
 } from 'lucide-react'
@@ -251,12 +252,17 @@ export default function CalendarDatesAdmin() {
                 </div>
                 <div><CategoryBadge value={d.category} /></div>
               </div>
+              {/* Linked rows are rewritten from the notice, so changes belong there. */}
+              {d.bulletin_post_id ? (
+                <Link href="/admin/bulletin" className="text-xs font-semibold text-[#0078D4] shrink-0 w-16 text-right leading-tight">Bulletin Board</Link>
+              ) : (
               <div className="flex gap-1 shrink-0">
                 <button onClick={() => openEdit(d)} aria-label={`Edit ${d.title}`} className="p-1.5 text-[#504F58] hover:text-navy"><Edit size={16} /></button>
                 <button onClick={() => handleDelete(d)} disabled={deleting === d.id} aria-label={`Delete ${d.title}`} className="p-1.5 text-[#999] hover:text-red-600">
                   {deleting === d.id ? <Loader className="animate-spin" size={16} /> : <Trash2 size={16} />}
                 </button>
               </div>
+              )}
             </li>
           ))}
         </ul>

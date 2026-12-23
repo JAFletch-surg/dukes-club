@@ -33,3 +33,4 @@ nav_order: 3
 * [Organisation](admin/organisation.md)
 * [Round-Up Email](admin/digest.md)
 * [Site Feedback](admin/site-feedback.md)
+* [Bulletin Board](admin/bulletin-board.md)

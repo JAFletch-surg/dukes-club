@@ -7,7 +7,7 @@ nav_order: 7
 # Round-Up Email
 
 The round-up is a recurring digest sent to members, highlighting **upcoming events**, **newly
-published news and blog posts** and **new videos**, with links straight to each item. It is managed
+published news and blog posts**, **bulletin board notices** and **new videos**, with links straight to each item. It is managed
 from **Admin → Round-Up Email**.
 
 Members choose their own frequency and what the email covers, so a single run sends different
@@ -53,7 +53,7 @@ Two rules keep the email from becoming noise:
 * **Nobody is sent an empty digest.** If a member has no upcoming events and nothing published
   since their last round-up, the run skips them and their window stays open, so that content still
   reaches them next time rather than being lost.
-* **News and videos are windowed, events are forward-looking.** The news and video sections only
+* **News and videos are windowed, events are forward-looking.** The news, bulletin board and video sections only
   contain items published
   since that member's last digest. The events section shows the next few events coming up — further
   ahead for less frequent subscribers, so a monthly reader still sees things in time to book.
@@ -133,7 +133,7 @@ Members set their own preferences in two places, both of which write to the same
 * The **Choose what you hear about** link in the footer of every round-up, which works without
   signing in
 
-They can pick a frequency (including *Never*), switch the events, news and video sections on or off
+They can pick a frequency (including *Never*), switch the events, news, bulletin board and video sections on or off
 individually, and narrow the news section to particular categories. Every email also carries a
 one-click unsubscribe that Gmail and Outlook surface as a native button.
 
@@ -151,6 +151,8 @@ Run these in the Supabase SQL editor, in order:
    column that records which items you have chosen.
 3. `supabase/add-digest-curation.sql` — adds `digest_settings`, which holds the per-section
    auto-fill switches.
+4. `supabase/create-bulletin-board.sql` — creates the bulletin board and adds its section to the
+   email. Run it before deploying the code that uses it, or the round-up cannot be sent.
 
 The schedule itself lives in `vercel.json` (`0 8 * * *` — daily at 08:00 UTC). It needs to run
 daily for held-over members to go out the next day; each member's cadence is worked out from when
