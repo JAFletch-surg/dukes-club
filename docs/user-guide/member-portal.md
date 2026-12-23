@@ -12,6 +12,12 @@ After logging in, you can access the member portal at `/members`.
 
 An overview of your activity: upcoming events, recent videos, exam prep stats, and quick links to key sections.
 
+## News banner
+
+A strip at the top of the members' area highlights new features, news and courses. If there is more
+than one item, use the arrows to move between them. Press the cross to close an item, and it will
+not come back in that browser.
+
 ## Bulletin Board
 
 **Bulletin Board** in the menu shows external events and courses, surveys, research opportunities and

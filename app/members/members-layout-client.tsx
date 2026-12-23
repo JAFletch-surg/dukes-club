@@ -63,7 +63,7 @@ const bottomNavItems = [
   { title: "Messages", path: "/members/messages", icon: MessageSquare },
 ];
 
-const MembersLayout = ({ children }: { children: React.ReactNode }) => {
+const MembersLayout = ({ children, banner }: { children: React.ReactNode; banner?: React.ReactNode }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
   const { profile, user, signOut, isAdmin, isEditor } = useAuth();
@@ -322,6 +322,7 @@ const MembersLayout = ({ children }: { children: React.ReactNode }) => {
 
         {/* Content — add bottom padding on mobile for bottom nav */}
         <main className="flex-1 overflow-y-auto p-4 lg:p-6 pb-20 lg:pb-6">
+          {banner}
           {children}
         </main>
 
