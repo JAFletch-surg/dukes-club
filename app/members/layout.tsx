@@ -1,7 +1,12 @@
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { Cormorant_Garamond } from 'next/font/google'
 import { AuthProvider } from '@/lib/auth-provider'
 import { getAuthUser, getProfile } from '@/lib/supabase/auth'
+import { createServerSupabaseClient } from '@/lib/supabase/server'
+import { londonToday } from '@/lib/bulletin'
+import { DISMISSED_COOKIE, type MemberBanner } from '@/lib/member-banners'
+import NewsBanner from '@/components/members/NewsBanner'
 import MembersLayoutClient from './members-layout-client'
 
 /** Used by the feedback page's headings; see app/admin/layout.tsx. */
@@ -11,6 +16,30 @@ const cormorant = Cormorant_Garamond({
   variable: '--font-cormorant-garamond',
   display: 'swap',
 })
+
+/**
+ * Banners to show today, newest first. The date filter repeats the access
+ * policy because admins can read every row. A failure only costs the banner.
+ */
+async function getLiveBanners(): Promise<MemberBanner[]> {
+  const today = londonToday()
+  const supabase = await createServerSupabaseClient()
+  const { data, error } = await supabase
+    .from('member_banners')
+    .select('id, category, title, message, link_url, link_label, is_active, starts_on, ends_on')
+    .eq('is_active', true)
+    .lte('starts_on', today)
+    .or(`ends_on.is.null,ends_on.gte.${today}`)
+    .order('starts_on', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(20)
+
+  if (error) {
+    console.error('[members] banner lookup failed:', error.message)
+    return []
+  }
+  return data ?? []
+}
 
 /**
  * Server shell for the members portal — mirrors app/admin/layout.tsx.
@@ -29,7 +58,7 @@ export default async function MembersLayout({ children }: { children: React.Reac
   const user = await getAuthUser()
   if (!user) redirect('/login')
 
-  const profile = await getProfile(user.id)
+  const [profile, banners, cookieStore] = await Promise.all([getProfile(user.id), getLiveBanners(), cookies()])
 
   // No row, or the query failed — never render the portal on an unknown state.
   if (!profile) redirect('/login')
@@ -37,10 +66,14 @@ export default async function MembersLayout({ children }: { children: React.Reac
   if (profile.approval_status === 'pending') redirect('/pending-approval')
   if (profile.approval_status !== 'approved') redirect('/login')
 
+  const dismissed = cookieStore.get(DISMISSED_COOKIE)?.value.split('.') ?? []
+
   return (
     <AuthProvider initialUser={user} initialProfile={profile}>
       <div className={cormorant.variable}>
-        <MembersLayoutClient>{children}</MembersLayoutClient>
+        <MembersLayoutClient banner={<NewsBanner banners={banners} initialDismissed={dismissed} />}>
+          {children}
+        </MembersLayoutClient>
       </div>
     </AuthProvider>
   )

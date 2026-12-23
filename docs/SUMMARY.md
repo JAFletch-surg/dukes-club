@@ -34,3 +34,4 @@ nav_order: 3
 * [Round-Up Email](admin/digest.md)
 * [Site Feedback](admin/site-feedback.md)
 * [Bulletin Board](admin/bulletin-board.md)
+* [News Banner](admin/news-banner.md)
