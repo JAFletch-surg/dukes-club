@@ -32,6 +32,7 @@ The sidebar is organised into three sections:
 | Calendar Dates | Key dates on the events calendar, singly or by CSV |
 | News & Posts | Publish articles and announcements                 |
 | Bulletin Board | Notices for members: courses, surveys, research, jobs |
+| Learning Resources | Approve and manage members' revision notes and teaching materials |
 | Videos       | Manage the video library (Vimeo integration)       |
 | Podcasts     | Manage podcast episodes (Spotify integration)      |
 | Questions    | Build the exam question bank                       |
