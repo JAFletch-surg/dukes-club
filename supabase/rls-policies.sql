@@ -111,6 +111,9 @@ $$;
 -- Any authenticated user can read profiles (needed for directory, message
 -- display names, comment author names, etc.). Users can update their own
 -- profile. Admins can read and update all profiles.
+--
+-- These policies cannot tell one column from another, so on their own they let
+-- members change their own role. Run protect-access-levels.sql as well.
 
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 

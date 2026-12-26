@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import {
   Home, Video, Play, Mic, BookOpen, FileText, Globe, Users,
-  Settings, Search, ShieldCheck, Award, MessageSquare,
+  Settings, Search, ShieldCheck, Award, MessageSquare, Library,
 } from "lucide-react"
 import {
   CommandDialog,
@@ -14,6 +14,7 @@ import {
   CommandGroup,
   CommandItem,
 } from "@/components/ui/command"
+import { LEARNING_TOPICS, type LearningTopic } from "@/lib/learning"
 import { createClient } from "@/lib/supabase/client"
 
 type NavPage = {
@@ -25,6 +26,7 @@ type NavPage = {
 
 const pages: NavPage[] = [
   { title: "Dashboard", path: "/members", icon: Home, section: "Learn" },
+  { title: "Learning Resources", path: "/members/learning", icon: Library, section: "Learn" },
   { title: "Video Archive", path: "/members/videos", icon: Video, section: "Learn" },
   { title: "Live Webinars", path: "/members/webinars", icon: Play, section: "Learn" },
   { title: "Podcasts", path: "/members/podcasts", icon: Mic, section: "Learn" },
@@ -44,10 +46,18 @@ type VideoResult = {
   slug: string
 }
 
+type LearningResult = {
+  id: string
+  title: string
+  slug: string
+  topic: LearningTopic
+}
+
 export default function GlobalSearch() {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
   const [videos, setVideos] = useState<VideoResult[]>([])
+  const [learning, setLearning] = useState<LearningResult[]>([])
   const [loadingVideos, setLoadingVideos] = useState(false)
   const router = useRouter()
 
@@ -63,12 +73,13 @@ export default function GlobalSearch() {
     return () => document.removeEventListener("keydown", down)
   }, [])
 
-  // Debounced video search
+  // Debounced video and learning resource search
   useEffect(() => {
     if (!open) return
     const trimmed = query.trim()
     if (trimmed.length < 2) {
       setVideos([])
+      setLearning([])
       return
     }
 
@@ -76,15 +87,25 @@ export default function GlobalSearch() {
     const timeout = setTimeout(async () => {
       try {
         const supabase = createClient()
-        const { data } = await supabase
-          .from("videos")
-          .select("id, title, slug")
-          .eq("status", "published")
-          .ilike("title", `%${trimmed}%`)
-          .limit(8)
+        const [{ data }, { data: resources }] = await Promise.all([
+          supabase
+            .from("videos")
+            .select("id, title, slug")
+            .eq("status", "published")
+            .ilike("title", `%${trimmed}%`)
+            .limit(8),
+          supabase
+            .from("learning_resources")
+            .select("id, title, slug, topic")
+            .eq("status", "published")
+            .ilike("title", `%${trimmed}%`)
+            .limit(8),
+        ])
         setVideos(data || [])
+        setLearning(resources || [])
       } catch {
         setVideos([])
+        setLearning([])
       } finally {
         setLoadingVideos(false)
       }
@@ -117,7 +138,7 @@ export default function GlobalSearch() {
 
       <CommandDialog open={open} onOpenChange={setOpen}>
         <CommandInput
-          placeholder="Search pages and videos..."
+          placeholder="Search pages, learning resources and videos..."
           value={query}
           onValueChange={setQuery}
         />
@@ -141,6 +162,24 @@ export default function GlobalSearch() {
               </CommandItem>
             ))}
           </CommandGroup>
+
+          {learning.length > 0 && (
+            <CommandGroup heading="Learning resources">
+              {learning.map((resource) => (
+                <CommandItem
+                  key={resource.id}
+                  value={`${resource.title} ${resource.id}`}
+                  onSelect={() => handleSelect(`/members/learning/${resource.slug}`)}
+                >
+                  <Library className="mr-2 h-4 w-4" />
+                  <span className="truncate">{resource.title}</span>
+                  <span className="ml-auto pl-3 text-xs text-muted-foreground whitespace-nowrap">
+                    {LEARNING_TOPICS[resource.topic].label}
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
 
           {videos.length > 0 && (
             <CommandGroup heading="Videos">

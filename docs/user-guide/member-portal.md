@@ -27,6 +27,11 @@ open a notice for the details and how to respond. Notices come down once they ha
 New notices are also included in your [round-up email](email-preferences.md). To suggest one, contact
 the Dukes' Club team.
 
+## Learning Resources
+
+A searchable library of revision notes, slides and videos by topic, which any member can add to. See
+[Learning Resources](learning-resources.md).
+
 ## Giving feedback on the site
 
 From time to time a card appears on your dashboard inviting you to fill in a short questionnaire
