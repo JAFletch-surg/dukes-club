@@ -16,6 +16,7 @@ nav_order: 3
 * [Public Pages](user-guide/public-pages.md)
 * [Member Portal](user-guide/member-portal.md)
 * [Events](user-guide/events.md)
+* [Learning Resources](user-guide/learning-resources.md)
 * [Videos & Podcasts](user-guide/videos-and-podcasts.md)
 * [FRCS Exam Preparation](user-guide/frcs-exam-prep.md)
 * [Certificates & Fellowships](user-guide/certificates-and-fellowships.md)
@@ -34,4 +35,5 @@ nav_order: 3
 * [Round-Up Email](admin/digest.md)
 * [Site Feedback](admin/site-feedback.md)
 * [Bulletin Board](admin/bulletin-board.md)
+* [Learning Resources](admin/learning-resources.md)
 * [News Banner](admin/news-banner.md)

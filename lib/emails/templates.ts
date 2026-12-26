@@ -803,3 +803,63 @@ export function webinarRecordingEmail(params: {
     `),
   }
 }
+
+// ─────────────────────────────────────────
+// Learning resources: submitted (to admins), and the decision (to the author)
+// ─────────────────────────────────────────
+const learningHeading = (text: string) => `<h2 style="margin:0 0 16px;font-size:20px;font-weight:700;color:#0F1F3D;">${text}</h2>`
+const learningText = (text: string) => `<p style="margin:0 0 16px;font-size:15px;color:#444;line-height:1.7;">${text}</p>`
+
+/** Titles are typed by members; a line break in a subject is a header. */
+const oneLine = (value: string) => value.replace(/\s+/g, ' ').trim()
+
+export function learningSubmittedEmail(params: {
+  authorName: string
+  title: string
+  topic: string
+  isEdit: boolean
+  reviewUrl: string
+}): { subject: string; html: string } {
+  const { authorName, title, topic, isEdit, reviewUrl } = params
+  return {
+    subject: `${isEdit ? 'Suggested edit' : 'New learning resource'} to approve: ${oneLine(title)}`,
+    html: layout(`
+      ${learningHeading(isEdit ? 'An edit is waiting for approval' : 'A learning resource is waiting for approval')}
+      ${learningText(`<strong>${escapeHtml(authorName)}</strong> has submitted ${isEdit ? 'an edit to' : ''} <strong>${escapeHtml(title)}</strong> (${escapeHtml(topic)}). Members won't see it until an admin approves it.`)}
+      ${button('Read and Review', reviewUrl)}
+    `),
+  }
+}
+
+export function learningDecisionEmail(params: {
+  name: string
+  title: string
+  isEdit: boolean
+  /** The admin's note if it was sent back, or null if it was approved. */
+  sentBackNote: string | null
+  url: string
+}): { subject: string; html: string } {
+  const { name, title, isEdit, sentBackNote, url } = params
+  const firstName = escapeHtml(name.split(' ')[0] || name)
+  const safeTitle = `<strong>${escapeHtml(title)}</strong>`
+
+  if (sentBackNote !== null) {
+    return {
+      subject: `Changes needed: ${oneLine(title)}`,
+      html: layout(`
+        ${learningHeading(`Thank you, ${firstName}`)}
+        ${learningText(`We've read ${isEdit ? 'your edit to' : ''} ${safeTitle} and would like some changes before it's published:`)}
+        <div style="background-color:#F9F8F5;border:1px solid #E8E6E1;border-radius:8px;padding:16px 20px;margin:0 0 16px;font-size:15px;color:#444;line-height:1.7;white-space:pre-line;">${escapeHtml(sentBackNote)}</div>
+        ${button('Edit and Resubmit', url)}
+      `),
+    }
+  }
+  return {
+    subject: `${isEdit ? 'Your edit is live' : 'Published'}: ${oneLine(title)}`,
+    html: layout(`
+      ${learningHeading(`Thank you, ${firstName}`)}
+      ${learningText(`${isEdit ? 'Your edit to' : ''} ${safeTitle} has been approved and is now in the members' learning resources.`)}
+      ${button('View It', url)}
+    `),
+  }
+}

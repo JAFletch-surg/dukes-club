@@ -1,13 +1,14 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   BarChart3, Calendar, CalendarDays, Newspaper, Video, Globe, UserCheck, Mic,
   GraduationCap, Users, Building2, Menu, Shield, ChevronLeft, Landmark, LogOut, Layout, FileText, X, Mail,
-  MessageSquare, Radio, Activity, Pin, Megaphone
+  MessageSquare, Radio, Activity, Pin, Megaphone, Library
 } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/use-auth'
 
 const navSections = [
@@ -20,6 +21,7 @@ const navSections = [
       { href: '/admin/posts', label: 'News & Posts', icon: Newspaper },
       { href: '/admin/banners', label: 'News Banner', icon: Megaphone },
       { href: '/admin/bulletin', label: 'Bulletin Board', icon: Pin },
+      { href: '/admin/learning', label: 'Learning Resources', icon: Library },
       { href: '/admin/webinars', label: 'Live Webinars', icon: Radio },
       { href: '/admin/videos', label: 'Videos', icon: Video },
       { href: '/admin/podcasts', label: 'Podcasts', icon: Mic },
@@ -52,6 +54,13 @@ export default function AdminLayoutClient({ children }: { children: React.ReactN
   const pathname = usePathname()
   const { profile, signOut, isAdmin } = useAuth()
   const isSuperAdmin = profile?.role === 'super_admin'
+  const [awaitingApproval, setAwaitingApproval] = useState(0)
+
+  // Learning resources waiting for a decision, refreshed as the admin moves around.
+  useEffect(() => {
+    createClient().from('learning_resources').select('id', { count: 'exact', head: true }).eq('status', 'pending')
+      .then(({ count }) => setAwaitingApproval(count ?? 0))
+  }, [pathname])
 
   const isActive = (href: string, end?: boolean) => {
     if (end) return pathname === href
@@ -108,6 +117,9 @@ export default function AdminLayoutClient({ children }: { children: React.ReactN
                   >
                     <Icon size={18} strokeWidth={active ? 2 : 1.5} />
                     {item.label}
+                    {item.href === '/admin/learning' && awaitingApproval > 0 && (
+                      <span aria-label={`${awaitingApproval} awaiting approval`} className="ml-auto bg-gold text-gold-foreground text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">{awaitingApproval}</span>
+                    )}
                   </Link>
                 )
               })}

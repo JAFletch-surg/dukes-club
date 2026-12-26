@@ -54,6 +54,10 @@ Use the **Verify** filter to find trainees who have provided an ACPGBI number. C
 
 You can manually change a member's role and approval status via the edit modal.
 
+Only approved admins and super admins can change these. The database refuses the change from anyone
+else, including editors, along with changes to a member's email address, category and joining date.
+This needs `supabase/protect-access-levels.sql` to have been run in the Supabase SQL editor.
+
 ### Search and Filter
 
 * Search by name, email, region, country, role, ACPGBI number, or GMC number.
