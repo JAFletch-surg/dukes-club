@@ -48,7 +48,7 @@ export function ResourceCard({ resource, snippet, onTag }: {
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-auto pt-3.5 text-xs text-foreground/70">
           {formats.map((f) => {
             const { icon: Icon, label } = LEARNING_FORMATS[f]
-            return <span key={f} className="inline-flex items-center gap-1 font-semibold text-[var(--lr)]"><Icon size={13} /> {label}</span>
+            return <span key={f} className="inline-flex items-center gap-1 font-semibold text-[var(--lr-ink)]"><Icon size={13} /> {label}</span>
           })}
           <span>{[resource.author?.full_name, formatDate(resource.edited_at ?? resource.published_at)].filter(Boolean).join(', ')}</span>
         </p>

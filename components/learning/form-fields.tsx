@@ -16,7 +16,7 @@ export function TopicField({ value, onChange }: { value: LearningTopic | ''; onC
         const on = value === key
         return (
           <label key={key} style={topicStyle(key)}
-            className={`flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-semibold cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-navy ${on ? 'bg-[var(--lr)] text-white' : 'bg-[var(--lr-tint)] text-[var(--lr)] hover:ring-1 hover:ring-[var(--lr)]'}`}>
+            className={`flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-semibold cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-navy ${on ? 'bg-[var(--lr)] text-[var(--lr-on)]' : 'bg-[var(--lr-tint)] text-[var(--lr-ink)] hover:ring-1 hover:ring-[var(--lr-ink)]'}`}>
             <input type="radio" name="topic" checked={on} onChange={() => onChange(key)} className="sr-only" />
             <Icon size={16} className="shrink-0" /> {label}
           </label>

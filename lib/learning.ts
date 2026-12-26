@@ -13,59 +13,65 @@ interface TopicConfig {
   label: string
   description: string
   icon: LucideIcon
-  /** Solid colour. White text on it, and it on white, both pass WCAG AA. */
+  /** The topic's own shade, for solid blocks and tabs. */
   color: string
+  /** Text on `color`: white on the darker shades, navy on the rest. */
+  onColor: string
   /** Pale version for backgrounds. */
   tint: string
+  /** Text on `tint` or white. The lighter shades are too faint to use as text. */
+  ink: string
   /** Offered while someone is choosing tags. */
   tags: string[]
 }
 
-/** Keys match the CHECK constraint in supabase/create-learning-resources.sql. */
+/** Shades run from the site's navy through its blues to its gold, in the order
+ *  the topics are shown. Text pairs all pass WCAG AA.
+ *  Keys match the CHECK constraint in supabase/create-learning-resources.sql. */
 export const LEARNING_TOPICS: Record<LearningTopic, TopicConfig> = {
   cancer: {
     label: 'Cancer', description: 'Colon, rectal and anal cancer, staging, oncology and advanced disease',
-    icon: Ribbon, color: '#1D5BBF', tint: '#E8F0FC',
+    icon: Ribbon, color: '#0F1F3D', onColor: '#FFFFFF', tint: '#E6EAF2', ink: '#0F1F3D',
     tags: ['Colon cancer', 'Rectal cancer', 'Anal cancer', 'Staging', 'TME', 'Watch and wait', 'Lynch syndrome', 'Polyposis', 'Liver metastases', 'Peritoneal malignancy', 'Neoadjuvant therapy'],
   },
   ibd: {
     label: 'Inflammatory bowel', description: 'Crohn’s disease, ulcerative colitis, pouch surgery and medical therapy',
-    icon: Flame, color: '#B4500A', tint: '#FDF0E4',
+    icon: Flame, color: '#1A3F78', onColor: '#FFFFFF', tint: '#E4ECF7', ink: '#1A3F78',
     tags: ['Crohn’s disease', 'Ulcerative colitis', 'Ileal pouch', 'Perianal Crohn’s', 'Biologics', 'Stricturoplasty', 'Acute severe colitis', 'Intestinal failure'],
   },
   proctology: {
     label: 'Proctology', description: 'Haemorrhoids, fissure, fistula, pilonidal disease and perianal conditions',
-    icon: Target, color: '#B0266E', tint: '#FBE9F2',
+    icon: Target, color: '#0B6BBD', onColor: '#FFFFFF', tint: '#E1F0FC', ink: '#0A5A9F',
     tags: ['Haemorrhoids', 'Anal fissure', 'Anal fistula', 'Perianal abscess', 'Pilonidal disease', 'Pruritus ani', 'AIN'],
   },
   'pelvic-floor': {
     label: 'Pelvic floor', description: 'Prolapse, incontinence, constipation and anorectal physiology',
-    icon: Layers, color: '#6B3FB5', tint: '#F1EBFB',
+    icon: Layers, color: '#4C6E9C', onColor: '#FFFFFF', tint: '#DCE6F2', ink: '#38557E',
     tags: ['Rectal prolapse', 'Faecal incontinence', 'Obstructed defaecation', 'Constipation', 'Anorectal physiology', 'Sacral nerve stimulation', 'LARS', 'Rectocele'],
   },
   emergency: {
     label: 'Emergency', description: 'Obstruction, perforation, bleeding, sepsis and trauma',
-    icon: Siren, color: '#C22A2A', tint: '#FDEAEA',
+    icon: Siren, color: '#8CC3EF', onColor: '#0F1F3D', tint: '#E6F3FD', ink: '#0A5A9F',
     tags: ['Large bowel obstruction', 'Small bowel obstruction', 'Volvulus', 'Diverticulitis', 'Perforation', 'Lower GI bleeding', 'Appendicitis', 'Ischaemia', 'Trauma', 'Emergency laparotomy'],
   },
   endoscopy: {
     label: 'Endoscopy', description: 'Colonoscopy, polyps, surveillance and advanced resection',
-    icon: ScanSearch, color: '#0B7570', tint: '#E3F4F3',
+    icon: ScanSearch, color: '#C3D3E6', onColor: '#0F1F3D', tint: '#E2EAF3', ink: '#38557E',
     tags: ['Colonoscopy', 'Polypectomy', 'EMR', 'ESD', 'Surveillance', 'Bowel cancer screening', 'Polyp classification', 'Colonic stenting'],
   },
   robotics: {
     label: 'Robotics', description: 'Platforms, docking, training pathways and robotic technique',
-    icon: Bot, color: '#475A73', tint: '#EBEFF4',
+    icon: Bot, color: '#D6981B', onColor: '#0F1F3D', tint: '#FBEFD5', ink: '#7A5200',
     tags: ['Robotic TME', 'Robotic colectomy', 'Docking', 'Port placement', 'Training pathway', 'Complete mesocolic excision'],
   },
   'abdominal-wall': {
     label: 'Abdominal wall', description: 'Incisional and parastomal hernia, mesh, closure and the open abdomen',
-    icon: Grid3x3, color: '#2B7A33', tint: '#E8F5E9',
+    icon: Grid3x3, color: '#F0B42A', onColor: '#0F1F3D', tint: '#FDF3DA', ink: '#7A5200',
     tags: ['Incisional hernia', 'Parastomal hernia', 'Mesh', 'Component separation', 'Abdominal closure', 'Open abdomen', 'Prehabilitation'],
   },
   misc: {
     label: 'Miscellaneous', description: 'Stomas, anatomy, perioperative care, research methods and everything else',
-    icon: Shapes, color: '#7A6200', tint: '#F8F3DC',
+    icon: Shapes, color: '#F8DE9B', onColor: '#0F1F3D', tint: '#FEF8E7', ink: '#7A5200',
     tags: ['Stoma', 'Anatomy', 'ERAS', 'Anastomotic leak', 'Statistics', 'Consent', 'Viva practice', 'Guidelines'],
   },
 }
@@ -75,8 +81,11 @@ export const LEARNING_TOPIC_KEYS = Object.keys(LEARNING_TOPICS) as LearningTopic
 export const isLearningTopic = (value: string | null | undefined): value is LearningTopic =>
   !!value && value in LEARNING_TOPICS
 
-export const topicStyle = (topic: LearningTopic) =>
-  ({ '--lr': LEARNING_TOPICS[topic].color, '--lr-tint': LEARNING_TOPICS[topic].tint }) as React.CSSProperties
+/** Sets the topic's colours for the lr- styles in app/globals.css. */
+export const topicStyle = (topic: LearningTopic) => {
+  const { color, onColor, tint, ink } = LEARNING_TOPICS[topic]
+  return { '--lr': color, '--lr-on': onColor, '--lr-tint': tint, '--lr-ink': ink } as React.CSSProperties
+}
 
 /* ── Rows ── */
 

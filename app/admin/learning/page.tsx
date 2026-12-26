@@ -118,7 +118,7 @@ export default function LearningAdmin() {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-[#181820] break-words"><Link href={resourceHref(r)} className="hover:underline">{r.title}</Link></p>
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-xs text-[#504F58]">
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: t.tint, color: t.color }}>{t.label}</span>
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: t.tint, color: t.ink }}>{t.label}</span>
                     {r.revises_id && <span className="font-semibold">{view === 'superseded' ? 'Earlier version' : 'Suggested edit'}{live && live.title !== r.title && ` of ${live.title}`}</span>}
                     <span>{r.author?.full_name ?? 'Former member'}</span>
                     <span>{view === 'pending' ? `Submitted ${formatDate(r.submitted_at)}` : view === 'published' ? `Published ${formatDate(r.published_at)}` : formatDate(r.status_changed_at)}</span>

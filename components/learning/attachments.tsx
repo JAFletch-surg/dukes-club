@@ -35,7 +35,7 @@ function Attachment({ item, url, ready }: { item: LearningAttachment; url: strin
         : isPdf && <iframe src={url} title={item.name} className="hidden md:block w-full h-[75vh]" />
       )}
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2.5 px-3.5 py-3">
-        <Icon size={20} className="shrink-0 text-[var(--lr)]" />
+        <Icon size={20} className="shrink-0 text-[var(--lr-ink)]" />
         <div className="flex-1 min-w-[140px]">
           <p className="text-sm font-semibold break-words">{item.name}</p>
           <p className="text-xs text-foreground/70">{[label, formatSize(item.size)].filter(Boolean).join(', ')}</p>

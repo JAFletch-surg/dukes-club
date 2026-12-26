@@ -117,7 +117,7 @@ export default function LearningResourcePage() {
                   {contents('mt-2')}
                 </details>
                 <div className="hidden lg:block sticky top-0 max-h-[80vh] overflow-y-auto rounded-lg bg-[var(--lr-tint)] px-4 py-3.5">
-                  <p className="font-bold mb-1.5 text-[var(--lr)]">Contents</p>
+                  <p className="font-bold mb-1.5 text-navy">Contents</p>
                   {contents('')}
                 </div>
               </nav>
