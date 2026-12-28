@@ -345,3 +345,14 @@
   .lr-tile, .lr-card-face { transition: none; }
   .lr-tile:hover { transform: none; }
 }
+
+/* ── Round-up item editor (Admin → Round-Up Email) ──────────────────
+   Shares the article editor's text styles, at the sizes the email uses. */
+.de-body { font-size: 15px; line-height: 1.7; }
+.de-body h2 { font-size: 17px; margin: 1.1em 0 0.4em; }
+.de-body h3 { font-size: 15px; margin: 1.1em 0 0.4em; }
+.de-body blockquote { border-left-color: hsl(42 82% 50%); background: #fffbf0; padding: 12px 18px; font-style: italic; }
+.de-body blockquote > :last-child { margin-bottom: 0; }
+.de-block { margin: 1em 0; border: 1px solid #e4e4e8; border-radius: 12px; overflow: hidden; line-height: 1.5; }
+.de-block p { margin: 0; }
+.de-selected { outline: 2px solid hsl(207 90% 42%); outline-offset: 1px; }

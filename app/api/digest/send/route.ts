@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { previewTime } from '@/lib/emails/digest'
 import { runDigest, sendTestDigest } from '@/lib/emails/digest-runner'
 
 // The run walks every subscriber, so give it room beyond the default 10s.
@@ -47,6 +48,7 @@ async function authorise(request: NextRequest, supabase: SupabaseClient): Promis
  *   force      — ignore each member's cadence and send to every subscriber
  *   dryRun     — report who would receive what, send nothing, write nothing
  *   testEmail  — send one sample digest to this address only, write nothing
+ *   testDate   — with testEmail, the day to draw the sample for (YYYY-MM-DD)
  *   userIds    — restrict the run to these members
  */
 export async function POST(request: NextRequest) {
@@ -59,15 +61,16 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json().catch(() => ({}))
-    const { force, dryRun, testEmail, userIds } = body as {
+    const { force, dryRun, testEmail, testDate, userIds } = body as {
       force?: boolean
       dryRun?: boolean
       testEmail?: string
+      testDate?: string
       userIds?: string[]
     }
 
     if (testEmail) {
-      const result = await sendTestDigest(supabase, testEmail)
+      const result = await sendTestDigest(supabase, testEmail, previewTime(testDate))
       return NextResponse.json({ success: true, test: true, ...result })
     }
 

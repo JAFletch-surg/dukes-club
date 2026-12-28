@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 
   const { data, error } = await supabase
     .from('digest_preferences')
-    .select('user_id, frequency, include_events, include_news, include_videos, include_bulletin, news_categories')
+    .select('user_id, frequency, include_events, include_news, include_videos, include_bulletin, include_custom, news_categories')
     .eq('unsubscribe_token', token)
     .maybeSingle()
 
@@ -60,6 +60,7 @@ export async function GET(request: NextRequest) {
     includeNews: data.include_news,
     includeVideos: data.include_videos,
     includeBulletin: data.include_bulletin,
+    includeCustom: data.include_custom,
     newsCategories: data.news_categories || [],
     email: profile?.email || null,
     name: profile?.full_name || null,
@@ -69,13 +70,14 @@ export async function GET(request: NextRequest) {
 /** POST /api/digest/preferences — update the settings behind a token. */
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const { token, frequency, includeEvents, includeNews, includeVideos, includeBulletin, newsCategories } = body as {
+  const { token, frequency, includeEvents, includeNews, includeVideos, includeBulletin, includeCustom, newsCategories } = body as {
     token?: string
     frequency?: string
     includeEvents?: boolean
     includeNews?: boolean
     includeVideos?: boolean
     includeBulletin?: boolean
+    includeCustom?: boolean
     newsCategories?: string[]
   }
 
@@ -96,6 +98,7 @@ export async function POST(request: NextRequest) {
   if (includeNews !== undefined) update.include_news = !!includeNews
   if (includeVideos !== undefined) update.include_videos = !!includeVideos
   if (includeBulletin !== undefined) update.include_bulletin = !!includeBulletin
+  if (includeCustom !== undefined) update.include_custom = !!includeCustom
 
   if (newsCategories !== undefined) {
     if (!Array.isArray(newsCategories)) {
@@ -116,7 +119,7 @@ export async function POST(request: NextRequest) {
     .from('digest_preferences')
     .update(update)
     .eq('unsubscribe_token', token)
-    .select('frequency, include_events, include_news, include_videos, include_bulletin, news_categories')
+    .select('frequency, include_events, include_news, include_videos, include_bulletin, include_custom, news_categories')
     .maybeSingle()
 
   if (error) {
@@ -134,6 +137,7 @@ export async function POST(request: NextRequest) {
     includeNews: data.include_news,
     includeVideos: data.include_videos,
     includeBulletin: data.include_bulletin,
+    includeCustom: data.include_custom,
     newsCategories: data.news_categories || [],
   })
 }

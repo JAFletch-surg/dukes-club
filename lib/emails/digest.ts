@@ -7,6 +7,10 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { bulletinWhen, londonToday, type BulletinCategory } from '@/lib/bulletin'
+import { parseCalendarDay } from '@/lib/calendar-dates'
+import {
+  CUSTOM_ITEM_COLUMNS, customItemState, isCustomItemDue, resolveLayout, type DigestCustomItem,
+} from './digest-custom'
 
 export type DigestFrequency = 'weekly' | 'fortnightly' | 'monthly' | 'never'
 
@@ -58,6 +62,8 @@ export interface DigestPreferences {
   include_news: boolean
   include_videos: boolean
   include_bulletin: boolean
+  /** Items written by the admin team. */
+  include_custom: boolean
   news_categories: string[]
   unsubscribe_token: string
   last_sent_at: string | null
@@ -143,7 +149,10 @@ export interface DigestPool {
   posts: Array<Ranked<DigestPost>>
   videos: Array<Ranked<DigestVideo>>
   notices: Array<Ranked<DigestNotice>>
+  customItems: DigestCustomItem[]
   settings: DigestSettings
+  /** Section keys and custom item ids, in the order an admin put them. */
+  layout: string[]
 }
 
 export interface DigestSelection {
@@ -151,6 +160,9 @@ export interface DigestSelection {
   posts: DigestPost[]
   videos: DigestVideo[]
   notices: DigestNotice[]
+  customItems: DigestCustomItem[]
+  /** Every section key and custom item id once, in running order. */
+  order: string[]
   /** Start of the "what's new" window this digest covers. */
   windowStart: Date
   isEmpty: boolean
@@ -184,17 +196,39 @@ export function isDue(prefs: Pick<DigestPreferences, 'frequency' | 'last_sent_at
 
 /** A member with no content types enabled has effectively opted out. */
 export function isSubscribed(
-  prefs: Pick<DigestPreferences, 'frequency' | 'include_events' | 'include_news' | 'include_videos' | 'include_bulletin'>
+  prefs: Pick<DigestPreferences, 'frequency' | 'include_events' | 'include_news' | 'include_videos' | 'include_bulletin' | 'include_custom'>
 ): boolean {
   return prefs.frequency !== 'never' && (
-    prefs.include_events || prefs.include_news || prefs.include_videos || prefs.include_bulletin
+    prefs.include_events || prefs.include_news || prefs.include_videos || prefs.include_bulletin || prefs.include_custom
   )
+}
+
+/** A never-yet-sent subscriber to everything, for previews and test emails. */
+export function samplePreferences(frequency: DigestFrequency = 'weekly'): DigestPreferences {
+  return {
+    user_id: 'preview',
+    frequency,
+    include_events: true,
+    include_news: true,
+    include_videos: true,
+    include_bulletin: true,
+    include_custom: true,
+    news_categories: [],
+    unsubscribe_token: 'preview-token',
+    last_sent_at: null,
+  }
+}
+
+/** The moment a preview is drawn for: the morning run on a later day, or now. */
+export function previewTime(day: string | null | undefined, now = new Date()): Date {
+  const valid = day ? parseCalendarDay(day) : null
+  return valid && valid > londonToday(now) ? new Date(`${valid}T08:00:00Z`) : now
 }
 
 /**
  * Fetch the shared pool of candidate content for a digest run: every upcoming
  * published event, every post, video and live bulletin board notice published inside the longest window any
- * member could be owed, plus anything an admin has explicitly chosen and the
+ * member could be owed, the live custom items, plus anything an admin has explicitly chosen and the
  * per-section auto-fill settings. Narrowed per member by `selectForMember`.
  */
 export async function fetchDigestPool(supabase: SupabaseClient, now = new Date()): Promise<DigestPool> {
@@ -205,7 +239,7 @@ export async function fetchDigestPool(supabase: SupabaseClient, now = new Date()
   // featuring a six-month-old video must not have it silently dropped for
   // falling outside the automatic lookback. `nullsFirst: false` then keeps
   // those rows at the front, so they survive the row limit too.
-  const [eventsResult, postsResult, videosResult, noticesResult, settingsResult] = await Promise.all([
+  const [eventsResult, postsResult, videosResult, noticesResult, customResult, settingsResult] = await Promise.all([
     supabase
       .from('events')
       .select('id, title, slug, starts_at, ends_at, location, event_type, featured_image_url, description_plain, created_at, digest_rank')
@@ -245,8 +279,14 @@ export async function fetchDigestPool(supabase: SupabaseClient, now = new Date()
       .order('published_at', { ascending: false })
       .limit(30),
     supabase
+      .from('digest_custom_items')
+      .select(CUSTOM_ITEM_COLUMNS)
+      .eq('status', 'published')
+      .lte('starts_on', londonToday(now))
+      .order('published_at', { ascending: false }),
+    supabase
       .from('digest_settings')
-      .select('events_autofill, posts_autofill, videos_autofill, bulletin_autofill')
+      .select('events_autofill, posts_autofill, videos_autofill, bulletin_autofill, layout')
       .maybeSingle(),
   ])
 
@@ -254,6 +294,7 @@ export async function fetchDigestPool(supabase: SupabaseClient, now = new Date()
   if (postsResult.error) throw new Error(`Failed to load posts: ${postsResult.error.message}`)
   if (videosResult.error) throw new Error(`Failed to load videos: ${videosResult.error.message}`)
   if (noticesResult.error) throw new Error(`Failed to load bulletin board notices: ${noticesResult.error.message}`)
+  if (customResult.error) throw new Error(`Failed to load custom items: ${customResult.error.message}`)
 
   // A missing settings row means "nothing configured yet" — fall back to
   // topping every section up automatically rather than sending nothing.
@@ -314,7 +355,9 @@ export async function fetchDigestPool(supabase: SupabaseClient, now = new Date()
       when: bulletinWhen(n),
       digestRank: n.digest_rank,
     })),
+    customItems: ((customResult.data || []) as DigestCustomItem[]).filter((item) => customItemState(item, now) === 'live'),
     settings,
+    layout: settingsResult.data?.layout || [],
   }
 }
 
@@ -344,6 +387,9 @@ function partition<T extends { digestRank: number | null }>(items: T[]): { chose
  *    member gets a sample rather than the archive). Events are forward-looking
  *    instead: those coming up inside a horizon scaled to their cadence, so a
  *    monthly subscriber still sees things far enough ahead to book.
+ *
+ * Custom items follow the same idea: each goes out once per member, or in every
+ * email if it is marked as repeating.
  *
  * A member's own preferences still win over an admin's choice: a section they
  * switched off stays empty, and a category filter still applies to chosen
@@ -414,12 +460,21 @@ export function selectForMember(pool: DigestPool, prefs: DigestPreferences, now 
         }))
     : []
 
+  // ── Custom items
+  const customItems = prefs.include_custom
+    ? pool.customItems.filter((item) => isCustomItemDue(item, windowStart))
+    : []
+
   return {
     events,
     posts,
     videos,
     notices,
+    customItems,
+    order: resolveLayout(pool.layout, customItems.map((item) => item.id)),
     windowStart,
-    isEmpty: events.length === 0 && posts.length === 0 && videos.length === 0 && notices.length === 0,
+    // A repeating item is not news, so it can't prompt an email by itself.
+    isEmpty: events.length === 0 && posts.length === 0 && videos.length === 0 && notices.length === 0
+      && customItems.every((item) => item.repeats),
   }
 }

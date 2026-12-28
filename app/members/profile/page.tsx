@@ -110,7 +110,7 @@ const MemberProfile = () => {
     const loadDigestPrefs = async () => {
       const { data } = await supabase
         .from('digest_preferences')
-        .select('frequency, include_events, include_news, include_videos, include_bulletin, news_categories')
+        .select('frequency, include_events, include_news, include_videos, include_bulletin, include_custom, news_categories')
         .eq('user_id', user.id)
         .maybeSingle();
 
@@ -125,6 +125,7 @@ const MemberProfile = () => {
           includeNews: data.include_news,
           includeVideos: data.include_videos,
           includeBulletin: data.include_bulletin,
+          includeCustom: data.include_custom,
           newsCategories: data.news_categories || [],
         });
       }
@@ -151,6 +152,7 @@ const MemberProfile = () => {
         include_news: digestPrefs.includeNews,
         include_videos: digestPrefs.includeVideos,
         include_bulletin: digestPrefs.includeBulletin,
+        include_custom: digestPrefs.includeCustom,
         news_categories: digestPrefs.newsCategories,
       }, { onConflict: 'user_id' });
 
@@ -562,7 +564,7 @@ const MemberProfile = () => {
                 <h2 className="text-lg font-semibold text-foreground">The Round-Up</h2>
               </div>
               <p className="text-sm text-muted-foreground mb-6">
-                A digest of upcoming events, new posts and new videos, delivered to {profile.email}.
+                Club announcements, upcoming events, new posts, notices and videos, delivered to {profile.email}.
               </p>
 
               {digestLoading ? (

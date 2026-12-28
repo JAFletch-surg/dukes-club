@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/use-auth'
 import {
@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import type { DigestFrequency } from '@/lib/emails/digest'
 import DigestRunningOrder from '@/components/admin/digest-running-order'
+import { londonToday } from '@/lib/bulletin'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog'
@@ -39,6 +40,7 @@ interface SendRow {
   post_count: number
   video_count: number | null
   bulletin_count: number | null
+  custom_count: number | null
   status: string
   error: string | null
 }
@@ -50,6 +52,7 @@ interface Preview {
   postCount: number
   videoCount: number
   bulletinCount: number
+  customCount: number
   isEmpty: boolean
 }
 
@@ -76,6 +79,8 @@ export default function AdminDigestPage() {
   const [loading, setLoading] = useState(true)
 
   const [frequency, setFrequency] = useState<DigestFrequency>('weekly')
+  /** Empty for today, or a later day to see the round-up as it would be then. */
+  const [previewDate, setPreviewDate] = useState('')
   const [preview, setPreview] = useState<Preview | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
 
@@ -109,7 +114,7 @@ export default function AdminDigestPage() {
 
     const { data } = await supabase
       .from('digest_sends')
-      .select('id, sent_at, frequency, event_count, post_count, video_count, bulletin_count, status, error')
+      .select('id, sent_at, frequency, event_count, post_count, video_count, bulletin_count, custom_count, status, error')
       .order('sent_at', { ascending: false })
       .limit(15)
 
@@ -120,13 +125,21 @@ export default function AdminDigestPage() {
 
   useEffect(() => { loadStats() }, [loadStats])
 
-  const loadPreview = useCallback(async (freq: DigestFrequency) => {
+  // Several previews can be on their way at once while the order is being
+  // changed; only the newest may be shown.
+  const newestPreview = useRef(0)
+
+  const loadPreview = useCallback(async () => {
+    const request = ++newestPreview.current
+    const isNewest = () => request === newestPreview.current
     setPreviewLoading(true)
     try {
       // Fetched rather than framed directly so the request can carry the admin
       // bearer token; the HTML is then handed to the iframe via srcDoc.
-      const response = await fetch(`/api/digest/preview?frequency=${freq}`, { headers: await authHeaders() })
+      const query = new URLSearchParams({ frequency, ...(previewDate && { date: previewDate }) })
+      const response = await fetch(`/api/digest/preview?${query}`, { headers: await authHeaders() })
       const data = await response.json()
+      if (!isNewest()) return
       if (!response.ok) {
         setMessage({ kind: 'error', text: data.error || 'Could not build the preview' })
         setPreview(null)
@@ -134,13 +147,13 @@ export default function AdminDigestPage() {
       }
       setPreview(data)
     } catch {
-      setMessage({ kind: 'error', text: 'Could not build the preview' })
+      if (isNewest()) setMessage({ kind: 'error', text: 'Could not build the preview' })
     } finally {
-      setPreviewLoading(false)
+      if (isNewest()) setPreviewLoading(false)
     }
-  }, [authHeaders])
+  }, [authHeaders, frequency, previewDate])
 
-  useEffect(() => { loadPreview(frequency) }, [frequency, loadPreview])
+  useEffect(() => { loadPreview() }, [loadPreview])
 
   const callSend = async (body: Record<string, unknown>, kind: 'test' | 'dry' | 'send') => {
     setBusy(kind)
@@ -210,7 +223,7 @@ export default function AdminDigestPage() {
         <div>
           <h1 className="text-2xl md:text-[28px] font-bold text-[#0F1F3D]">Round-Up Email</h1>
           <p className="text-sm text-[#504F58] mt-1">
-            The recurring digest of upcoming events, new posts, bulletin board notices and new videos sent to members
+            The members&rsquo; newsletter: your own items, plus upcoming events, new posts, bulletin board notices and videos
           </p>
         </div>
         <button
@@ -255,13 +268,26 @@ export default function AdminDigestPage() {
       </div>
 
       <div className="grid lg:grid-cols-[1fr_380px] gap-5 items-start">
+        <DigestRunningOrder onChange={loadPreview} />
+
         {/* Preview */}
-        <div className="bg-white rounded-2xl border border-[#E4E4E8] overflow-hidden order-2 lg:order-1">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-5 py-4 border-b border-[#F1F1F3]">
-            <div className="flex items-center gap-2">
+        <div className="bg-white rounded-2xl border border-[#E4E4E8] overflow-hidden lg:col-start-1">
+          <div className="flex flex-wrap items-center gap-3 px-5 py-4 border-b border-[#F1F1F3]">
+            <div className="flex items-center gap-2 mr-auto">
               <Eye size={16} className="text-[#504F58]" />
               <h2 className="text-[15px] font-bold text-[#0F1F3D]">Preview</h2>
+              {previewLoading && <Loader size={13} className="animate-spin text-[#8A8F98]" />}
             </div>
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#504F58]">
+              As sent on
+              <input
+                type="date"
+                min={londonToday()}
+                value={previewDate || londonToday()}
+                onChange={(e) => setPreviewDate(e.target.value > londonToday() ? e.target.value : '')}
+                className="px-2 py-1.5 rounded-lg border border-[#E4E4E8] bg-white text-xs font-normal text-[#181820]"
+              />
+            </label>
             <div className="flex gap-1 bg-[#F5F5F7] rounded-lg p-1">
               {FREQUENCY_TABS.map((tab) => (
                 <button
@@ -277,7 +303,8 @@ export default function AdminDigestPage() {
             </div>
           </div>
 
-          {previewLoading ? (
+          {/* The last preview stays up while the next one loads, so the page doesn't jump. */}
+          {previewLoading && !preview ? (
             <div className="flex justify-center items-center h-[420px]">
               <Loader className="animate-spin" size={24} color="#D1D1D6" />
             </div>
@@ -286,7 +313,8 @@ export default function AdminDigestPage() {
               <div className="px-5 py-3 border-b border-[#F1F1F3] bg-[#FAFAFA]">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-[#8A8F98]">Subject</p>
                 <p className="text-sm text-[#181820] mt-0.5">{preview.subject}</p>
-                <div className="flex gap-2 mt-2">
+                <div className="flex flex-wrap gap-2 mt-2">
+                  <span style={badgeStyle('#F0FDF4', '#15803D')}>{preview.customCount} of your items</span>
                   <span style={badgeStyle('#EFF6FF', '#2563EB')}>{preview.eventCount} events</span>
                   <span style={badgeStyle('#FFF7ED', '#C2410C')}>{preview.postCount} posts</span>
                   <span style={badgeStyle('#F5F3FF', '#7C3AED')}>{preview.videoCount} videos</span>
@@ -298,8 +326,9 @@ export default function AdminDigestPage() {
                   <Inbox size={36} color="#D1D1D6" className="mx-auto mb-3" />
                   <p className="text-[15px] font-semibold text-[#181820]">Nothing to send right now</p>
                   <p className="text-sm text-[#504F58] mt-1 max-w-sm mx-auto">
-                    There are no upcoming events, recent posts, notices or new videos for this cadence, so
-                    the run would skip everyone rather than send an empty email.
+                    There are no upcoming events, recent posts, notices, new videos or new items of yours for
+                    this cadence, so the run would skip everyone rather than send an empty email. Items that
+                    repeat every time don&rsquo;t count, as they aren&rsquo;t new.
                   </p>
                 </div>
               ) : (
@@ -317,7 +346,7 @@ export default function AdminDigestPage() {
         </div>
 
         {/* Actions */}
-        <div className="space-y-5 order-1 lg:order-2">
+        <div className="space-y-5 lg:col-start-2 lg:row-start-1 lg:row-span-2">
           <div className="bg-white rounded-2xl border border-[#E4E4E8] p-5">
             <h2 className="text-[15px] font-bold text-[#0F1F3D] mb-1">Send</h2>
             <p className="text-[13px] text-[#504F58] mb-4">
@@ -327,7 +356,7 @@ export default function AdminDigestPage() {
 
             <div className="space-y-2">
               <button
-                onClick={() => profile?.email && callSend({ testEmail: profile.email }, 'test')}
+                onClick={() => profile?.email && callSend({ testEmail: profile.email, testDate: previewDate }, 'test')}
                 disabled={busy !== null || !profile?.email}
                 className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-[#E4E4E8] bg-white text-sm font-semibold text-[#0F1F3D] hover:bg-[#FAFAFA] disabled:opacity-50"
               >
@@ -355,7 +384,9 @@ export default function AdminDigestPage() {
             </div>
 
             {profile?.email && (
-              <p className="text-[11px] text-[#8A8F98] mt-3">Test sends go to {profile.email}</p>
+              <p className="text-[11px] text-[#8A8F98] mt-3">
+                Test sends go to {profile.email}{previewDate && ', as the round-up will be on the preview date'}
+              </p>
             )}
           </div>
 
@@ -431,11 +462,6 @@ export default function AdminDigestPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Running order */}
-      <div className="mt-8">
-        <DigestRunningOrder />
-      </div>
-
       {/* Recent activity */}
       <div className="mt-8">
         <h2 className="text-lg md:text-xl font-bold text-[#0F1F3D] mb-4">Recent Sends</h2>
@@ -466,7 +492,7 @@ export default function AdminDigestPage() {
                       </td>
                       <td className="px-4 py-3 text-[#504F58] capitalize">{row.frequency || '—'}</td>
                       <td className="px-4 py-3 text-[#504F58]">
-                        {row.event_count} events · {row.post_count} posts · {row.video_count ?? 0} videos · {row.bulletin_count ?? 0} notices
+                        {row.custom_count ?? 0} own items · {row.event_count} events · {row.post_count} posts · {row.video_count ?? 0} videos · {row.bulletin_count ?? 0} notices
                       </td>
                       <td className="px-4 py-3">
                         <span style={statusBadge(row.status)}>
