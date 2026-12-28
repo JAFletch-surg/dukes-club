@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { digestEmail } from '@/lib/emails/digest-template'
-import { fetchDigestPool, selectForMember, type DigestFrequency, type DigestPreferences } from '@/lib/emails/digest'
-import { manageUrl, unsubscribeUrl } from '@/lib/emails/digest-runner'
+import { fetchDigestPool, previewTime, samplePreferences, selectForMember, type DigestFrequency } from '@/lib/emails/digest'
+import { countItems, manageUrl, unsubscribeUrl } from '@/lib/emails/digest-runner'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,11 +11,13 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.thedukesclub.o
 const VALID_FREQUENCIES: DigestFrequency[] = ['weekly', 'fortnightly', 'monthly']
 
 /**
- * GET /api/digest/preview?frequency=weekly
+ * GET /api/digest/preview?frequency=weekly&date=2027-03-01
  *
  * Renders what the next digest would look like against live content, for the
- * admin panel. Admin-only (it exposes unpublished-adjacent scheduling detail
- * and the exact send composition), and writes nothing.
+ * admin panel. A later `date` shows it as it would be that morning, so items
+ * scheduled for then can be checked in place. Admin-only (it exposes
+ * unpublished-adjacent scheduling detail and the exact send composition), and
+ * writes nothing.
  */
 export async function GET(request: NextRequest) {
   const supabase = createClient(
@@ -38,31 +40,17 @@ export async function GET(request: NextRequest) {
   const frequency: DigestFrequency = requested && VALID_FREQUENCIES.includes(requested) ? requested : 'weekly'
 
   try {
-    const now = new Date()
+    const now = previewTime(request.nextUrl.searchParams.get('date'))
     const pool = await fetchDigestPool(supabase, now)
 
     // A never-yet-sent subscriber on this cadence: the widest window anyone on
     // this frequency could see, which is the useful worst case to eyeball.
-    const prefs: DigestPreferences = {
-      user_id: user.id,
-      frequency,
-      include_events: true,
-      include_news: true,
-      include_videos: true,
-      include_bulletin: true,
-      news_categories: [],
-      unsubscribe_token: 'preview-token',
-      last_sent_at: null,
-    }
-
+    const prefs = samplePreferences(frequency)
     const selection = selectForMember(pool, prefs, now)
     const email = digestEmail({
       name: profile.full_name || 'there',
       frequency,
-      events: selection.events,
-      posts: selection.posts,
-      videos: selection.videos,
-      notices: selection.notices,
+      ...selection,
       siteUrl: SITE_URL,
       manageUrl: manageUrl(prefs.unsubscribe_token),
       unsubscribeUrl: unsubscribeUrl(prefs.unsubscribe_token),
@@ -73,10 +61,7 @@ export async function GET(request: NextRequest) {
       subject: email.subject,
       html: email.html,
       text: email.text,
-      eventCount: selection.events.length,
-      postCount: selection.posts.length,
-      videoCount: selection.videos.length,
-      bulletinCount: selection.notices.length,
+      ...countItems(selection),
       isEmpty: selection.isEmpty,
       windowStart: selection.windowStart.toISOString(),
     })

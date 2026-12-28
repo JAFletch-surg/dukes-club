@@ -6,9 +6,9 @@ nav_order: 7
 
 # Round-Up Email
 
-The round-up is a recurring digest sent to members, highlighting **upcoming events**, **newly
-published news and blog posts**, **bulletin board notices** and **new videos**, with links straight to each item. It is managed
-from **Admin → Round-Up Email**.
+The round-up is the members' newsletter. It carries **items you write yourself**, along with
+**upcoming events**, **newly published news and blog posts**, **bulletin board notices** and **new
+videos**, in whatever order you choose. It is managed from **Admin → Round-Up Email**.
 
 Members choose their own frequency and what the email covers, so a single run sends different
 content to different people.
@@ -50,8 +50,8 @@ before that point.
 
 Two rules keep the email from becoming noise:
 
-* **Nobody is sent an empty digest.** If a member has no upcoming events and nothing published
-  since their last round-up, the run skips them and their window stays open, so that content still
+* **Nobody is sent an empty digest.** If a member has no upcoming events, no new item from you and
+  nothing published since their last round-up, the run skips them and their window stays open, so that content still
   reaches them next time rather than being lost.
 * **News and videos are windowed, events are forward-looking.** The news, bulletin board and video sections only
   contain items published
@@ -63,14 +63,80 @@ A member who has never received a digest (or who has been dormant for months) ge
 
 ## The admin page
 
-### What goes in the next round-up
+### What goes in the round-up
+
+This panel is the running order. It lists the four sections (events, news, bulletin board, videos)
+and every item you have written, and the email follows it from top to bottom. Use the arrows to move
+anything anywhere: a message from the president above the events, a sponsor between the news and the
+videos. Changes save as you make them and apply from the next email sent.
+
+A section with nothing in it for a particular member is left out of their email.
+
+The **subject line** comes from whatever is first in that member's email, so putting an item at the
+top also puts its heading in the subject. Items set to appear every time are passed over for this,
+so a standing sponsor notice never becomes the subject.
+
+### Writing your own items
+
+Press **Write an item**. Give it a heading, then write underneath. The toolbar adds:
+
+| Button | What it does |
+| --- | --- |
+| Heading, Subheading, bold, italic, lists, quote, line | Ordinary formatting. Text pasted from Word or a web page keeps these and drops the rest |
+| **Link** | Select some text first, then give a web address, an email address, or a page here such as `/events` |
+| **Picture** | Upload one, or drop or paste it into the text. Large photos are shrunk for you. Fill in the description: some email apps hide pictures until the reader allows them |
+| **Video** | Paste a YouTube or Vimeo link, or the address of a video in our library |
+| **Button** | A large gold button, such as *Book your place* |
+| **File** | A PDF or other document of up to 10 MB, shown as a download link |
+
+**Videos open in a browser.** Email apps cannot play video, so the email shows a still picture with a
+*Watch* bar that opens it. Library videos ask the member to sign in, as usual.
+
+**Files and pictures are public.** Anyone with the address can open them without signing in, so do not
+attach anything confidential.
+
+**Preview**, at the top of the window, shows the item as it will look in the email. **Save draft**
+keeps it for later; **Add to round-up** puts it at the top of the running order, ready to go.
+
+#### Once, or every time
+
+* **Once** — each member gets it in their next round-up and not again. Use this for news and
+  announcements.
+* **Every time** — it is in every round-up while it runs. Use this for a sponsor or a standing notice.
+  It never causes an email to be sent on its own.
+
+#### First and last day
+
+The round-up has no single issue day: each member has their own (see
+[above](#how-the-schedule-works)), so an item reaches people over a week, not all at once.
+
+* **First day** — leave it as today, or pick a later day to schedule the item.
+* **Last day** — optional. Members whose round-up falls after it will not get the item. Allow a full
+  week for weekly readers and four weeks for monthly ones.
+
+With no last day, a *Once* item finishes by itself after 5 weeks, when even monthly readers have had
+it. An *Every time* item runs until you take it down.
+
+A member's first ever round-up looks back one week (two or four for fortnightly and monthly
+readers), so somebody who has just joined is not sent older *Once* items.
+
+#### Changing, repeating and removing
+
+* **Editing** a live item changes it for members who have not had it yet. It cannot change emails
+  already sent, and does not send the item again.
+* **To send it again**, move its first day later. Everyone gets it once more from that day.
+* **Take down to drafts** stops it and keeps it. **Delete** removes it for good.
+
+Drafts and finished items are listed underneath the running order.
+
+### Choosing what leads a section
 
 By default each section fills itself: upcoming events by date, and news and videos by whatever has
 been published since each member last heard from you. That is fine most weeks, but it makes the
 choice arbitrary when a batch of content lands at once — syncing twenty videos means the "newest
 three" are whichever three happen to be newest, not the three worth watching.
 
-The **What goes in the next round-up** panel gives you the final say. Each section has two parts:
+Open a section in the running order to have the final say. Each one has two parts:
 
 **In the next round-up** — the items you have chosen, in the order you want them. Use **Add** to
 pick one (with a search box for when the library is large), the arrows to order them, and **✕** to
@@ -108,13 +174,18 @@ months ago, or an event further ahead than the section would normally reach.
 
 ### Preview and sending
 
-**Preview** renders the email exactly as it would go out right now, against live content. Switch
-between the weekly, fortnightly and monthly views to see what each group would receive. If there is
-nothing to send, the preview says so instead of showing an empty template.
+**Preview** renders the email as it would go out right now, against live content, to a member who has
+everything switched on. Switch between the weekly, fortnightly and monthly views to see what each
+group would receive. If there is nothing to send, the preview says so instead of showing an empty
+template.
+
+**As sent on** moves the preview to a later day, so you can check an item you have scheduled. It can
+only use what is on the site now, so anything published in between will be missing.
 
 Three actions:
 
-* **Send a test to me** — sends one sample digest to your own address. Changes nothing; no member's
+* **Send a test to me** — sends one sample digest, as of the preview date, to your own address. Look
+  at it on a phone as well as a computer before a big announcement. Changes nothing; no member's
   schedule is affected.
 * **Check who's due** — a dry run. Reports how many members would be emailed and what each would
   get, without sending anything.
@@ -133,12 +204,27 @@ Members set their own preferences in two places, both of which write to the same
 * The **Choose what you hear about** link in the footer of every round-up, which works without
   signing in
 
-They can pick a frequency (including *Never*), switch the events, news, bulletin board and video sections on or off
-individually, and narrow the news section to particular categories. Every email also carries a
+They can pick a frequency (including *Never*), switch club announcements (the items you write),
+events, news, the bulletin board and videos on or off individually, and narrow the news section to particular categories. Every email also carries a
 one-click unsubscribe that Gmail and Outlook surface as a native button.
 
 Account emails — booking confirmations, certificates, password resets — are not affected by any of
 these settings and are always sent.
+
+## Moving from another newsletter service
+
+Before you cancel it, check three things:
+
+* **Who is on the old list.** The round-up goes only to approved members of this site. Anyone on the
+  old list who has no account here will stop hearing from you unless they join.
+* **Who had unsubscribed.** Existing members are subscribed here by default. If someone opted out
+  of the old newsletter, set their `frequency` to `never` in the `digest_preferences` table in
+  Supabase; the admin panel has no screen for this.
+* **Timing.** Weekly readers get a new item over the following seven days, each on their own day, and
+  no more than 80 people a day. The admin page has no way to send one message to everybody at the same
+  moment, so do not rely on the round-up for anything urgent.
+
+The site does not record who opens an email or clicks a link in it.
 
 ## Setup
 
@@ -153,6 +239,9 @@ Run these in the Supabase SQL editor, in order:
    auto-fill switches.
 4. `supabase/create-bulletin-board.sql` — creates the bulletin board and adds its section to the
    email. Run it before deploying the code that uses it, or the round-up cannot be sent.
+5. `supabase/add-digest-custom-items.sql` — adds the items you write, the running order and the
+   *Club announcements* preference. This one must also be run before deploying the code that uses it.
+   Members start with announcements on, except anyone who had already switched every section off.
 
 The schedule itself lives in `vercel.json` (`0 8 * * *` — daily at 08:00 UTC). It needs to run
 daily for held-over members to go out the next day; each member's cadence is worked out from when

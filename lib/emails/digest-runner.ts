@@ -13,8 +13,10 @@ import {
   fetchDigestPool,
   isDue,
   isSubscribed,
+  samplePreferences,
   selectForMember,
   type DigestPreferences,
+  type DigestSelection,
 } from './digest'
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.thedukesclub.org.uk'
@@ -81,14 +83,25 @@ export interface RunDigestResult {
   dryRun?: boolean
   /** Dry runs only: how many members would have been emailed. */
   wouldSend?: number
-  recipients?: Array<{ email: string; frequency: string; eventCount: number; postCount: number; videoCount: number; bulletinCount: number }>
+  recipients?: Array<{ email: string; frequency: string; eventCount: number; postCount: number; videoCount: number; bulletinCount: number; customCount: number }>
+}
+
+/** How many of each thing an email holds, as the admin panel shows it. */
+export function countItems(selection: DigestSelection) {
+  return {
+    eventCount: selection.events.length,
+    postCount: selection.posts.length,
+    videoCount: selection.videos.length,
+    bulletinCount: selection.notices.length,
+    customCount: selection.customItems.length,
+  }
 }
 
 /** Load every subscriber's preferences alongside the profile fields we need. */
 async function loadRecipients(supabase: SupabaseClient, userIds?: string[]): Promise<Recipient[]> {
   let query = supabase
     .from('digest_preferences')
-    .select('user_id, frequency, include_events, include_news, include_videos, include_bulletin, news_categories, unsubscribe_token, last_sent_at')
+    .select('user_id, frequency, include_events, include_news, include_videos, include_bulletin, include_custom, news_categories, unsubscribe_token, last_sent_at')
     .neq('frequency', 'never')
 
   if (userIds?.length) query = query.in('user_id', userIds)
@@ -205,28 +218,15 @@ export async function sendTestDigest(
   supabase: SupabaseClient,
   to: string,
   now = new Date()
-): Promise<{ id: string | null; eventCount: number; postCount: number; videoCount: number; bulletinCount: number }> {
+): Promise<{ id: string | null } & ReturnType<typeof countItems>> {
   const pool = await fetchDigestPool(supabase, now)
-  const samplePrefs: DigestPreferences = {
-    user_id: 'preview',
-    frequency: 'weekly',
-    include_events: true,
-    include_news: true,
-    include_videos: true,
-    include_bulletin: true,
-    news_categories: [],
-    unsubscribe_token: 'preview-token',
-    last_sent_at: null,
-  }
+  const samplePrefs = samplePreferences()
 
   const selection = selectForMember(pool, samplePrefs, now)
   const email = digestEmail({
     name: 'there',
-    frequency: 'weekly',
-    events: selection.events,
-    posts: selection.posts,
-    videos: selection.videos,
-    notices: selection.notices,
+    frequency: samplePrefs.frequency,
+    ...selection,
     siteUrl: SITE_URL,
     manageUrl: manageUrl(samplePrefs.unsubscribe_token),
     unsubscribeUrl: unsubscribeUrl(samplePrefs.unsubscribe_token),
@@ -242,13 +242,7 @@ export async function sendTestDigest(
   })
 
   if (error) throw new Error(error.message)
-  return {
-    id: data?.id ?? null,
-    eventCount: selection.events.length,
-    postCount: selection.posts.length,
-    videoCount: selection.videos.length,
-    bulletinCount: selection.notices.length,
-  }
+  return { id: data?.id ?? null, ...countItems(selection) }
 }
 
 export async function runDigest(
@@ -269,7 +263,7 @@ export async function runDigest(
   const allowance = Math.max(0, DAILY_LIMIT - sentToday)
 
   const outgoing: OutgoingEmail[] = []
-  const queued: Array<{ recipient: Recipient; eventCount: number; postCount: number; videoCount: number; bulletinCount: number }> = []
+  const queued: Array<{ recipient: Recipient } & ReturnType<typeof countItems>> = []
   const skippedEmpty: string[] = []
   let skippedRecent = 0
   let deferred = 0
@@ -298,10 +292,7 @@ export async function runDigest(
     const email = digestEmail({
       name: recipient.name,
       frequency: recipient.prefs.frequency,
-      events: selection.events,
-      posts: selection.posts,
-      videos: selection.videos,
-      notices: selection.notices,
+      ...selection,
       siteUrl: SITE_URL,
       manageUrl: manageUrl(recipient.prefs.unsubscribe_token),
       unsubscribeUrl: unsubscribeUrl(recipient.prefs.unsubscribe_token),
@@ -321,13 +312,7 @@ export async function runDigest(
         'List-Unsubscribe-Post': 'List=One-Click',
       },
     })
-    queued.push({
-      recipient,
-      eventCount: selection.events.length,
-      postCount: selection.posts.length,
-      videoCount: selection.videos.length,
-      bulletinCount: selection.notices.length,
-    })
+    queued.push({ recipient, ...countItems(selection) })
   }
 
   if (dryRun) {
@@ -343,13 +328,10 @@ export async function runDigest(
       sentToday,
       dailyLimit: DAILY_LIMIT,
       wouldSend: queued.length,
-      recipients: queued.map((q) => ({
-        email: q.recipient.email,
-        frequency: q.recipient.prefs.frequency,
-        eventCount: q.eventCount,
-        postCount: q.postCount,
-        videoCount: q.videoCount,
-        bulletinCount: q.bulletinCount,
+      recipients: queued.map(({ recipient, ...counts }) => ({
+        email: recipient.email,
+        frequency: recipient.prefs.frequency,
+        ...counts,
       })),
     }
   }
@@ -364,7 +346,7 @@ export async function runDigest(
     const results = await sendChunk(chunk)
 
     results.forEach((result, index) => {
-      const { recipient, eventCount, postCount, videoCount, bulletinCount } = queued[i + index]
+      const { recipient, eventCount, postCount, videoCount, bulletinCount, customCount } = queued[i + index]
       const ok = !result.error
 
       if (ok) {
@@ -382,6 +364,7 @@ export async function runDigest(
         post_count: postCount,
         video_count: videoCount,
         bulletin_count: bulletinCount,
+        custom_count: customCount,
         status: ok ? 'sent' : 'failed',
         provider_message_id: result.id,
         error: result.error,
@@ -390,7 +373,7 @@ export async function runDigest(
   }
 
   for (const userId of skippedEmpty) {
-    logRows.push({ user_id: userId, status: 'skipped_empty', event_count: 0, post_count: 0, video_count: 0, bulletin_count: 0 })
+    logRows.push({ user_id: userId, status: 'skipped_empty', event_count: 0, post_count: 0, video_count: 0, bulletin_count: 0, custom_count: 0 })
   }
 
   if (logRows.length) {

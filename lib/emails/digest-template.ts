@@ -11,17 +11,11 @@
 // background images, and nothing that breaks when images are blocked.
 
 import { BULLETIN_CATEGORIES } from '@/lib/bulletin'
+import { bodyHtml, bodyText } from './digest-body'
+import { customItemSummary, isDigestSection, type DigestCustomItem, type DigestSectionKey } from './digest-custom'
+import { BODY_TEXT, CANVAS, CARD_BORDER, COLUMN_WIDTH, FONT, GOLD, MUTED, NAVY } from './digest-theme'
 import { escapeHtml, LOGO_URL } from './templates'
 import type { DigestEvent, DigestFrequency, DigestNotice, DigestPost, DigestVideo } from './digest'
-
-const NAVY = '#0F1F3D'
-const GOLD = '#E5A718'
-const CANVAS = '#F5F5F0'
-const CARD_BORDER = '#E8E6E1'
-const BODY_TEXT = '#3F4550'
-const MUTED = '#8A8F98'
-
-const FONT = `-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif`
 
 const CADENCE_DESCRIPTION: Record<DigestFrequency, string> = {
   weekly: 'You receive this round-up once a week.',
@@ -66,7 +60,7 @@ function pill(text: string, background: string, color: string): string {
  * Section heading: a small gold rule above a navy title, with an optional
  * count on the right so the reader can see the shape of the email at a glance.
  */
-function sectionHeading(title: string, count: number): string {
+function sectionHeading(title: string, count?: number): string {
   return `
     <tr>
       <td style="padding:36px 0 16px;">
@@ -76,9 +70,10 @@ function sectionHeading(title: string, count: number): string {
               <div style="width:32px;height:3px;background-color:${GOLD};border-radius:2px;margin-bottom:12px;"></div>
               <span style="font-size:19px;font-weight:700;color:${NAVY};letter-spacing:-0.2px;">${escapeHtml(title)}</span>
             </td>
+            ${count === undefined ? '' : `
             <td align="right" style="font-family:${FONT};font-size:12px;color:${MUTED};vertical-align:bottom;padding-bottom:2px;">
               ${count} ${count === 1 ? 'item' : 'items'}
-            </td>
+            </td>`}
           </tr>
         </table>
       </td>
@@ -259,17 +254,71 @@ function noticeCard(notice: DigestNotice, siteUrl: string): string {
     </tr>`
 }
 
+/** The link under a section to everything it was drawn from. */
+function moreLink(href: string, label: string): string {
+  return `
+    <tr>
+      <td style="padding:4px 0 0;">
+        <a href="${href}" target="_blank" style="font-family:${FONT};font-size:13px;font-weight:600;color:${MUTED};text-decoration:none;">
+          ${label} &rarr;
+        </a>
+      </td>
+    </tr>`
+}
+
+/** An item written by the admin team: a section of its own, without the cards. */
+function customBlock(item: Pick<DigestCustomItem, 'title' | 'body'>, siteUrl: string): string {
+  return `
+    ${sectionHeading(item.title)}
+    <tr>
+      <td>${bodyHtml(item.body, siteUrl)}</td>
+    </tr>`
+}
+
+/** How each built-in section is named in the line that sums the email up. */
+const SECTION_NOUN: Record<DigestSectionKey, [one: string, many: string]> = {
+  events: ['upcoming event', 'upcoming events'],
+  posts: ['new post', 'new posts'],
+  bulletin: ['bulletin board notice', 'bulletin board notices'],
+  videos: ['new video', 'new videos'],
+}
+
+/** What each built-in section holds. */
+const sectionItems = (params: DigestEmailParams): Record<DigestSectionKey, Array<{ title: string }>> => ({
+  events: params.events,
+  posts: params.posts,
+  bulletin: params.notices,
+  videos: params.videos,
+})
+
 /** Human summary of what's inside — used for the intro line and the subject. */
-function summarise({ events, posts, videos, notices }: Pick<DigestEmailParams, 'events' | 'posts' | 'videos' | 'notices'>): string {
-  const parts: string[] = []
-  if (events.length) parts.push(`${events.length} upcoming ${events.length === 1 ? 'event' : 'events'}`)
-  if (posts.length) parts.push(`${posts.length} new ${posts.length === 1 ? 'post' : 'posts'}`)
-  if (notices.length) parts.push(`${notices.length} bulletin board ${notices.length === 1 ? 'notice' : 'notices'}`)
-  if (videos.length) parts.push(`${videos.length} new ${videos.length === 1 ? 'video' : 'videos'}`)
+function summarise(params: DigestEmailParams): string {
+  const items = sectionItems(params)
+  const parts = params.order
+    .filter(isDigestSection)
+    .filter((key) => items[key].length > 0)
+    .map((key) => `${items[key].length} ${SECTION_NOUN[key][items[key].length === 1 ? 0 : 1]}`)
 
   // "a, b and c" rather than "a and b and c" once there are three or more.
   if (parts.length <= 1) return parts.join('')
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
+}
+
+/**
+ * The first thing in the running order, which the subject line is taken from.
+ * Repeating items are passed over: every subject would be the same.
+ */
+function leadItem(params: DigestEmailParams): { title: string; custom?: DigestCustomItem } | null {
+  const items = sectionItems(params)
+  for (const key of params.order) {
+    if (isDigestSection(key)) {
+      if (items[key].length > 0) return items[key][0]
+    } else {
+      const custom = params.customItems.find((item) => item.id === key)
+      if (custom && !custom.repeats) return { title: custom.title, custom }
+    }
+  }
+  return null
 }
 
 export interface DigestEmailParams {
@@ -279,6 +328,9 @@ export interface DigestEmailParams {
   posts: DigestPost[]
   videos: DigestVideo[]
   notices: DigestNotice[]
+  customItems: DigestCustomItem[]
+  /** Section keys and custom item ids, in the order they appear. */
+  order: string[]
   siteUrl: string
   /** Preference centre link, token-scoped so it works without a login. */
   manageUrl: string
@@ -289,23 +341,50 @@ export interface DigestEmailParams {
 }
 
 export function digestEmail(params: DigestEmailParams): { subject: string; html: string; text: string } {
-  const { name, frequency, events, posts, videos, notices, siteUrl, manageUrl, unsubscribeUrl } = params
+  const { name, frequency, events, posts, videos, notices, customItems, order, siteUrl, manageUrl, unsubscribeUrl } = params
   const issueDate = params.issueDate || new Date()
   const firstName = escapeHtml((name || '').trim().split(' ')[0] || 'there')
 
   const summary = summarise(params)
-  const lead = events[0]?.title || posts[0]?.title || notices[0]?.title || videos[0]?.title || ''
+  const lead = leadItem(params)
   const itemCount = events.length + posts.length + notices.length + videos.length
+    + customItems.filter((item) => !item.repeats).length
 
   const subject = lead
-    ? `${lead}${itemCount > 1 ? ` + ${itemCount - 1} more` : ''} — Dukes' Club round-up`
+    ? `${lead.title}${itemCount > 1 ? ` + ${itemCount - 1} more` : ''} — Dukes' Club round-up`
     : `Your Dukes' Club round-up`
 
   // Shown in the inbox list next to the subject. The zero-height div after it
   // stops clients from padding the preview out with the alt text that follows.
-  const preheader = summary
+  const opening = lead?.custom ? customItemSummary(lead.custom) : ''
+  const preheader = opening || (summary
     ? `${summary.charAt(0).toUpperCase()}${summary.slice(1)} from The Dukes' Club.`
-    : 'The latest from The Dukes\' Club.'
+    : 'The latest from The Dukes\' Club.')
+
+  const sections: Record<DigestSectionKey, () => string> = {
+    events: () => `
+      ${sectionHeading('Upcoming events', events.length)}
+      ${events.map((e) => eventCard(e, siteUrl)).join('')}
+      ${moreLink(`${siteUrl}/events`, 'See the full events calendar')}`,
+    posts: () => `
+      ${sectionHeading('Latest news', posts.length)}
+      ${posts.map((p) => postCard(p, siteUrl)).join('')}
+      ${moreLink(`${siteUrl}/news`, 'Browse all news')}`,
+    bulletin: () => `
+      ${sectionHeading('From the bulletin board', notices.length)}
+      ${notices.map((n) => noticeCard(n, siteUrl)).join('')}
+      ${moreLink(`${siteUrl}/members/bulletin`, 'See the whole bulletin board')}`,
+    videos: () => `
+      ${sectionHeading('New in the video library', videos.length)}
+      ${videos.map((v) => videoCard(v, siteUrl)).join('')}
+      ${moreLink(`${siteUrl}/members/videos`, 'Browse the video archive')}`,
+  }
+  const held = sectionItems(params)
+  const content = order.map((key) => {
+    if (isDigestSection(key)) return held[key].length ? sections[key]() : ''
+    const item = customItems.find(({ id }) => id === key)
+    return item ? customBlock(item, siteUrl) : ''
+  }).join('')
 
   const issueLine = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/London', day: 'numeric', month: 'long', year: 'numeric',
@@ -377,53 +456,7 @@ export function digestEmail(params: DigestEmailParams): { subject: string; html:
           <tr>
             <td class="pad" style="background-color:#FFFFFF;border-left:1px solid ${CARD_BORDER};border-right:1px solid ${CARD_BORDER};padding:0 40px 8px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                ${events.length ? `
-                  ${sectionHeading('Upcoming events', events.length)}
-                  ${events.map((e) => eventCard(e, siteUrl)).join('')}
-                  <tr>
-                    <td style="padding:4px 0 0;">
-                      <a href="${siteUrl}/events" target="_blank" style="font-family:${FONT};font-size:13px;font-weight:600;color:${MUTED};text-decoration:none;">
-                        See the full events calendar &rarr;
-                      </a>
-                    </td>
-                  </tr>
-                ` : ''}
-
-                ${posts.length ? `
-                  ${sectionHeading('Latest news', posts.length)}
-                  ${posts.map((p) => postCard(p, siteUrl)).join('')}
-                  <tr>
-                    <td style="padding:4px 0 0;">
-                      <a href="${siteUrl}/news" target="_blank" style="font-family:${FONT};font-size:13px;font-weight:600;color:${MUTED};text-decoration:none;">
-                        Browse all news &rarr;
-                      </a>
-                    </td>
-                  </tr>
-                ` : ''}
-
-                ${notices.length ? `
-                  ${sectionHeading('From the bulletin board', notices.length)}
-                  ${notices.map((n) => noticeCard(n, siteUrl)).join('')}
-                  <tr>
-                    <td style="padding:4px 0 0;">
-                      <a href="${siteUrl}/members/bulletin" target="_blank" style="font-family:${FONT};font-size:13px;font-weight:600;color:${MUTED};text-decoration:none;">
-                        See the whole bulletin board &rarr;
-                      </a>
-                    </td>
-                  </tr>
-                ` : ''}
-
-                ${videos.length ? `
-                  ${sectionHeading('New in the video library', videos.length)}
-                  ${videos.map((v) => videoCard(v, siteUrl)).join('')}
-                  <tr>
-                    <td style="padding:4px 0 0;">
-                      <a href="${siteUrl}/members/videos" target="_blank" style="font-family:${FONT};font-size:13px;font-weight:600;color:${MUTED};text-decoration:none;">
-                        Browse the video archive &rarr;
-                      </a>
-                    </td>
-                  </tr>
-                ` : ''}
+                ${content}
               </table>
             </td>
           </tr>
@@ -487,7 +520,7 @@ export function digestEmail(params: DigestEmailParams): { subject: string; html:
  * the version screen-reader and text-only clients actually get.
  */
 function digestText(params: DigestEmailParams, issueLine: string): string {
-  const { name, frequency, events, posts, videos, notices, siteUrl, manageUrl, unsubscribeUrl } = params
+  const { name, frequency, events, posts, videos, notices, customItems, order, siteUrl, manageUrl, unsubscribeUrl } = params
   const firstName = (name || '').trim().split(' ')[0] || 'there'
   const lines: string[] = []
 
@@ -497,50 +530,59 @@ function digestText(params: DigestEmailParams, issueLine: string): string {
   lines.push(`Hello ${firstName},`)
   lines.push('')
 
-  if (events.length) {
-    lines.push('UPCOMING EVENTS')
-    lines.push('---------------')
-    for (const event of events) {
-      lines.push(`* ${event.title}${event.isNew ? ' (just announced)' : ''}`)
-      lines.push(`  ${eventWhen(event)}${event.location ? ` — ${event.location}` : ''}`)
-      lines.push(`  ${event.slug ? `${siteUrl}/events/${encodeURIComponent(event.slug)}` : `${siteUrl}/events`}`)
-      lines.push('')
-    }
-  }
+  const heading = (title: string) => lines.push(title, '-'.repeat(title.length))
 
-  if (posts.length) {
-    lines.push('LATEST NEWS')
-    lines.push('-----------')
-    for (const post of posts) {
-      lines.push(`* ${post.title}`)
-      if (post.excerpt) lines.push(`  ${post.excerpt}`)
-      lines.push(`  ${post.slug ? `${siteUrl}/news/${encodeURIComponent(post.slug)}` : `${siteUrl}/news`}`)
-      lines.push('')
-    }
+  const sections: Record<DigestSectionKey, () => void> = {
+    events: () => {
+      heading('UPCOMING EVENTS')
+      for (const event of events) {
+        lines.push(`* ${event.title}${event.isNew ? ' (just announced)' : ''}`)
+        lines.push(`  ${eventWhen(event)}${event.location ? ` — ${event.location}` : ''}`)
+        lines.push(`  ${event.slug ? `${siteUrl}/events/${encodeURIComponent(event.slug)}` : `${siteUrl}/events`}`)
+        lines.push('')
+      }
+    },
+    posts: () => {
+      heading('LATEST NEWS')
+      for (const post of posts) {
+        lines.push(`* ${post.title}`)
+        if (post.excerpt) lines.push(`  ${post.excerpt}`)
+        lines.push(`  ${post.slug ? `${siteUrl}/news/${encodeURIComponent(post.slug)}` : `${siteUrl}/news`}`)
+        lines.push('')
+      }
+    },
+    bulletin: () => {
+      heading('FROM THE BULLETIN BOARD')
+      for (const notice of notices) {
+        lines.push(`* ${notice.title} (${BULLETIN_CATEGORIES[notice.category].label})`)
+        const meta = [notice.when, notice.organisation, notice.location].filter(Boolean).join(' · ')
+        if (meta) lines.push(`  ${meta}`)
+        if (notice.summary) lines.push(`  ${notice.summary}`)
+        lines.push(`  ${siteUrl}/members/bulletin/${encodeURIComponent(notice.slug)}`)
+        lines.push('')
+      }
+    },
+    videos: () => {
+      heading('NEW IN THE VIDEO LIBRARY')
+      for (const video of videos) {
+        const duration = fmtDuration(video.durationSeconds)
+        lines.push(`* ${video.title}${duration ? ` (${duration})` : ''}`)
+        if (video.speaker) lines.push(`  ${video.speaker}`)
+        lines.push(`  ${video.slug ? `${siteUrl}/members/videos?v=${encodeURIComponent(video.slug)}` : `${siteUrl}/members/videos`}`)
+        lines.push('')
+      }
+    },
   }
-
-  if (notices.length) {
-    lines.push('FROM THE BULLETIN BOARD')
-    lines.push('-----------------------')
-    for (const notice of notices) {
-      lines.push(`* ${notice.title} (${BULLETIN_CATEGORIES[notice.category].label})`)
-      const meta = [notice.when, notice.organisation, notice.location].filter(Boolean).join(' · ')
-      if (meta) lines.push(`  ${meta}`)
-      if (notice.summary) lines.push(`  ${notice.summary}`)
-      lines.push(`  ${siteUrl}/members/bulletin/${encodeURIComponent(notice.slug)}`)
-      lines.push('')
+  const held = sectionItems(params)
+  for (const key of order) {
+    if (isDigestSection(key)) {
+      if (held[key].length) sections[key]()
+      continue
     }
-  }
-
-  if (videos.length) {
-    lines.push('NEW IN THE VIDEO LIBRARY')
-    lines.push('------------------------')
-    for (const video of videos) {
-      const duration = fmtDuration(video.durationSeconds)
-      lines.push(`* ${video.title}${duration ? ` (${duration})` : ''}`)
-      if (video.speaker) lines.push(`  ${video.speaker}`)
-      lines.push(`  ${video.slug ? `${siteUrl}/members/videos?v=${encodeURIComponent(video.slug)}` : `${siteUrl}/members/videos`}`)
-      lines.push('')
+    const item = customItems.find(({ id }) => id === key)
+    if (item) {
+      heading(item.title.toUpperCase())
+      lines.push(bodyText(item.body, siteUrl), '')
     }
   }
 
@@ -552,4 +594,17 @@ function digestText(params: DigestEmailParams, issueLine: string): string {
   lines.push(`Unsubscribe: ${unsubscribeUrl}`)
 
   return lines.join('\n')
+}
+
+/** One custom item as it will look in the email, for the editor's preview. */
+export function customItemPreview(item: Pick<DigestCustomItem, 'title' | 'body'>, siteUrl: string): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /></head>
+<body style="margin:0;padding:0 20px 24px;background-color:#FFFFFF;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:${COLUMN_WIDTH}px;margin:0 auto;">
+    ${customBlock(item, siteUrl)}
+  </table>
+</body>
+</html>`
 }

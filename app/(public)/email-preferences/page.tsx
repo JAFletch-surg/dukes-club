@@ -72,6 +72,7 @@ function PreferenceCentre() {
           includeNews: data.includeNews,
           includeVideos: data.includeVideos,
           includeBulletin: data.includeBulletin,
+          includeCustom: data.includeCustom,
           newsCategories: data.newsCategories || [],
         })
       } catch {
@@ -106,6 +107,7 @@ function PreferenceCentre() {
           includeNews: value.includeNews,
           includeVideos: value.includeVideos,
           includeBulletin: value.includeBulletin,
+          includeCustom: value.includeCustom,
           newsCategories: value.newsCategories,
         }),
       })

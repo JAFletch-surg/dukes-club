@@ -8,6 +8,7 @@ import {
   passwordResetEmail,
 } from '@/lib/emails/templates'
 import { digestEmail } from '@/lib/emails/digest-template'
+import { DIGEST_SECTIONS } from '@/lib/emails/digest-custom'
 
 // GET /api/email/preview?template=welcome
 // Dev-only route to preview email templates in the browser
@@ -71,6 +72,25 @@ export async function GET(request: NextRequest) {
       siteUrl,
       manageUrl: `${siteUrl}/email-preferences?token=sample`,
       unsubscribeUrl: `${siteUrl}/email-preferences?token=sample&unsubscribe=1`,
+      customItems: [
+        {
+          id: 'welcome',
+          title: 'A message from the president',
+          body: {
+            type: 'doc',
+            content: [
+              { type: 'paragraph', content: [{ type: 'text', text: 'Registration for the Annual Weekend is open, and places on the cadaveric course are limited.' }] },
+              { type: 'emailButton', attrs: { label: 'Book your place', href: '/events' } },
+            ],
+          },
+          repeats: false,
+          starts_on: '2026-03-01',
+          ends_on: null,
+          status: 'published',
+          published_at: '2026-03-01T10:00:00Z',
+        },
+      ],
+      order: ['welcome', ...DIGEST_SECTIONS],
       events: [
         {
           id: '1',

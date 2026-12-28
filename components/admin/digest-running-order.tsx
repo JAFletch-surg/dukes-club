@@ -1,109 +1,68 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  AlertTriangle, ArrowDown, ArrowUp, Calendar, ChevronDown, Edit, ListOrdered, Loader, Newspaper, PenLine, Pin, Plus,
+  Trash2, Video,
+} from 'lucide-react'
+import DigestItemDialog from '@/components/admin/digest-item-dialog'
+import DigestSectionPanel, { SECTIONS, type OrderItem, type SectionConfig } from '@/components/admin/digest-section-panel'
 import { createClient } from '@/lib/supabase/client'
-import { londonToday } from '@/lib/bulletin'
-import { ArrowUp, ArrowDown, X, Plus, Loader, ListOrdered, AlertTriangle, Search } from 'lucide-react'
-import { Switch } from '@/components/ui/switch'
+import { formatDay, londonToday } from '@/lib/bulletin'
+import {
+  CUSTOM_ITEM_COLUMNS, customItemLastDay, customItemState, resolveLayout,
+  type CustomItemState, type DigestCustomItem, type DigestSectionKey,
+} from '@/lib/emails/digest-custom'
 
-// Curation for the round-up email.
+// The running order of the round-up email: the built-in sections and the
+// admin team's own items, in one list that can be put in any order.
 //
-// Each section has two halves: the items an admin chose (ordered, always sent)
-// and an auto-fill switch controlling whether the remaining slots top up by
-// date. Choosing nothing and leaving auto-fill on is the default, and behaves
-// exactly as the digest did before curation existed.
+// Each built-in section opens to show its curation, which has two halves: the
+// items an admin chose (ordered, always sent) and an auto-fill switch
+// controlling whether the remaining slots top up by date. Choosing nothing and
+// leaving auto-fill on is the default.
 //
-// Ordering is stored as a sort key (`digest_rank`) rather than a hand-built
-// issue, because the digest is personalised: two members opening the same send
-// can receive different subsets, and one global order applies to both.
-
-interface OrderItem {
-  id: string
-  title: string
-  date: string | null
-  digest_rank: number | null
-}
-
-type SectionKey = 'events' | 'posts' | 'videos' | 'bulletin'
-
-interface SectionConfig {
-  key: SectionKey
-  table: string
-  label: string
-  noun: string
-  /** How many the email shows at most — mirrors MAX_* in lib/emails/digest.ts. */
-  limit: number
-  dateField: string
-  autofillColumn: string
-  autofillHint: string
-}
-
-const SECTIONS: SectionConfig[] = [
-  {
-    key: 'events',
-    table: 'events',
-    label: 'Upcoming events',
-    noun: 'event',
-    limit: 4,
-    dateField: 'starts_at',
-    autofillColumn: 'events_autofill',
-    autofillHint: 'the next events coming up',
-  },
-  {
-    key: 'posts',
-    table: 'posts',
-    label: 'Latest news',
-    noun: 'post',
-    limit: 5,
-    dateField: 'published_at',
-    autofillColumn: 'posts_autofill',
-    autofillHint: 'whatever has been published since each member last heard from you',
-  },
-  {
-    key: 'bulletin',
-    table: 'bulletin_posts',
-    label: 'From the bulletin board',
-    noun: 'notice',
-    limit: 4,
-    dateField: 'published_at',
-    autofillColumn: 'bulletin_autofill',
-    autofillHint: 'whatever has been pinned up since each member last heard from you',
-  },
-  {
-    key: 'videos',
-    table: 'videos',
-    label: 'New in the video library',
-    noun: 'video',
-    limit: 3,
-    dateField: 'published_at',
-    autofillColumn: 'videos_autofill',
-    autofillHint: 'whatever has been published since each member last heard from you',
-  },
-]
+// Chosen items are ordered by a sort key (`digest_rank`) rather than a
+// hand-built issue, because the digest is personalised: two members opening the
+// same send can receive different subsets, and one global order applies to both.
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-type AutofillState = Record<SectionKey, boolean>
+type AutofillState = Record<DigestSectionKey, boolean>
 
-const MIGRATION_HINT =
-  "The auto-fill settings table hasn't been created yet. Run supabase/add-digest-curation.sql in the Supabase SQL editor, then reload this page."
-
-/** PostgREST reports an un-migrated table as PGRST205 / "Could not find the table". */
-function isMissingTable(error: { code?: string; message?: string } | null): boolean {
-  if (!error) return false
-  return error.code === 'PGRST205' || /could not find the table/i.test(error.message || '')
+const SECTION_ICONS: Record<DigestSectionKey, typeof Calendar> = {
+  events: Calendar, posts: Newspaper, bulletin: Pin, videos: Video,
 }
 
-export default function DigestRunningOrder() {
+const STATES: Record<CustomItemState, { label: string; cls: string }> = {
+  live: { label: 'Live', cls: 'bg-green-50 text-green-800' },
+  scheduled: { label: 'Scheduled', cls: 'bg-blue-50 text-blue-700' },
+  draft: { label: 'Draft', cls: 'bg-[#F1F1F3] text-[#504F58]' },
+  ended: { label: 'Finished', cls: 'bg-[#F1F1F3] text-[#504F58]' },
+}
+
+/** A table or column that the latest migration adds and this database lacks. */
+function isNotSetUp(error: { code?: string } | null): boolean {
+  return !!error?.code && ['PGRST205', '42P01', '42703'].includes(error.code)
+}
+
+export default function DigestRunningOrder({ onChange }: {
+  /** Something that affects the email has been saved. */
+  onChange: () => void
+}) {
   const supabase = createClient()
-  const [sections, setSections] = useState<Record<SectionKey, OrderItem[]>>({ events: [], posts: [], videos: [], bulletin: [] })
+  const [sections, setSections] = useState<Record<DigestSectionKey, OrderItem[]>>({ events: [], posts: [], videos: [], bulletin: [] })
   const [autofill, setAutofill] = useState<AutofillState>({ events: true, posts: true, videos: true, bulletin: true })
-  const [search, setSearch] = useState<Record<SectionKey, string>>({ events: '', posts: '', videos: '', bulletin: '' })
+  const [search, setSearch] = useState<Record<DigestSectionKey, string>>({ events: '', posts: '', videos: '', bulletin: '' })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // The rest of the panel works without digest_settings; only the switches need it.
-  const [settingsMissing, setSettingsMissing] = useState(false)
+  const [notSetUp, setNotSetUp] = useState(false)
+  const [customItems, setCustomItems] = useState<DigestCustomItem[]>([])
+  const [layout, setLayout] = useState<string[]>([])
+  const [open, setOpen] = useState<DigestSectionKey | null>(null)
+  const [editing, setEditing] = useState<DigestCustomItem | 'new' | null>(null)
+  const [deleting, setDeleting] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     const now = new Date()
@@ -113,7 +72,7 @@ export default function DigestRunningOrder() {
     // Chosen rows are fetched regardless of the date window, matching the
     // sender — otherwise an older featured video would vanish from this list
     // while still going out in the email.
-    const [events, posts, videos, bulletin, settings] = await Promise.all([
+    const [events, posts, videos, bulletin, custom, settings] = await Promise.all([
       supabase
         .from('events')
         .select('id, title, starts_at, digest_rank')
@@ -150,7 +109,8 @@ export default function DigestRunningOrder() {
         .order('digest_rank', { ascending: true, nullsFirst: false })
         .order('published_at', { ascending: false })
         .limit(40),
-      supabase.from('digest_settings').select('events_autofill, posts_autofill, videos_autofill, bulletin_autofill').maybeSingle(),
+      supabase.from('digest_custom_items').select(CUSTOM_ITEM_COLUMNS).order('published_at', { ascending: false }),
+      supabase.from('digest_settings').select('events_autofill, posts_autofill, videos_autofill, bulletin_autofill, layout').maybeSingle(),
     ])
 
     const firstError = events.error || posts.error || videos.error || bulletin.error
@@ -171,21 +131,22 @@ export default function DigestRunningOrder() {
       bulletin: shape(bulletin.data, 'published_at'),
     })
 
-    // Report a missing settings table up front rather than letting the first
-    // switch fail mysteriously. Everything else on the panel still works.
-    if (isMissingTable(settings.error)) {
-      setSettingsMissing(true)
-    } else if (settings.error) {
-      setError(`Could not load the auto-fill settings: ${settings.error.message}`)
-    } else if (settings.data) {
-      setSettingsMissing(false)
+    setCustomItems((custom.data || []) as DigestCustomItem[])
+    if (settings.data) {
       setAutofill({
         events: settings.data.events_autofill,
         posts: settings.data.posts_autofill,
         videos: settings.data.videos_autofill,
         bulletin: settings.data.bulletin_autofill,
       })
+      setLayout(settings.data.layout)
     }
+
+    // Say plainly that the migration hasn't been run, rather than letting the
+    // first save fail mysteriously.
+    const setupError = custom.error || settings.error
+    setNotSetUp(isNotSetUp(setupError))
+    if (setupError && !isNotSetUp(setupError)) setError(`Could not load the running order: ${setupError.message}`)
     setLoading(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -255,6 +216,8 @@ export default function DigestRunningOrder() {
     if (failed?.error) {
       setError(`Could not save: ${failed.error.message}`)
       load()
+    } else {
+      onChange()
     }
   }
 
@@ -270,12 +233,12 @@ export default function DigestRunningOrder() {
     persistOrder(config, chosenIds, removedId)
   }
 
-  const chosenOf = (key: SectionKey) =>
+  const chosenOf = (key: DigestSectionKey) =>
     sections[key]
       .filter((i) => i.digest_rank != null)
       .sort((a, b) => (a.digest_rank as number) - (b.digest_rank as number))
 
-  const availableOf = (key: SectionKey) => {
+  const availableOf = (key: DigestSectionKey) => {
     const query = search[key].trim().toLowerCase()
     return sections[key]
       .filter((i) => i.digest_rank == null)
@@ -309,22 +272,68 @@ export default function DigestRunningOrder() {
       .eq('id', true)
 
     setSaving(false)
-    if (!updateError) return
+    if (!updateError) return onChange()
 
-    // Put the switch back where it was. Reloading can't do this when the table
-    // is missing — there is nothing to read the true value from — and leaving
-    // it flipped would claim a section is curated when it is still filling
-    // itself, which is worse than the error itself.
+    // Put the switch back where it was: left flipped, it would claim a section
+    // is curated when it is still filling itself, which is worse than the error.
     setAutofill((prev) => ({ ...prev, [config.key]: previous }))
-    if (isMissingTable(updateError)) {
-      setSettingsMissing(true)
-    } else {
-      setError(`Could not save: ${updateError.message}`)
-    }
+    setError(`Could not save: ${updateError.message}`)
   }
 
-  const fmtDate = (date: string | null) =>
-    date ? new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
+  /* ── Order of the whole email ── */
+
+  const stateOf = (item: DigestCustomItem) => customItemState(item)
+  const active = customItems.filter((item) => ['live', 'scheduled'].includes(stateOf(item)))
+  const inactive = customItems.filter((item) => !active.includes(item))
+  const order = resolveLayout(layout, active.map((item) => item.id))
+
+  // Saved one after another, so that pressing an arrow several times quickly
+  // can't leave an earlier order as the one that lands last.
+  const layoutSaves = useRef<Promise<unknown>>(Promise.resolve())
+
+  const handleReorder = (key: string, direction: -1 | 1) => {
+    const next = [...order]
+    const from = next.indexOf(key)
+    const to = from + direction
+    if (to < 0 || to >= next.length) return
+    ;[next[from], next[to]] = [next[to], next[from]]
+    setLayout(next)
+    setError(null)
+
+    layoutSaves.current = layoutSaves.current.then(async () => {
+      const { error: updateError } = await supabase.from('digest_settings').update({ layout: next }).eq('id', true)
+      if (!updateError) return onChange()
+      setError(`Could not save the order: ${updateError.message}`)
+      load()
+    })
+  }
+
+  /* ── Custom items ── */
+
+  const handleSaveItem = async (value: Omit<DigestCustomItem, 'id' | 'published_at'>) => {
+    const table = supabase.from('digest_custom_items')
+    const request = editing === 'new' || !editing ? table.insert(value) : table.update(value).eq('id', editing.id)
+    const { data, error: saveError } = await request.select(CUSTOM_ITEM_COLUMNS).single()
+    if (saveError) throw new Error(`Could not save: ${saveError.message}`)
+
+    const row = data as DigestCustomItem
+    setCustomItems((prev) => (prev.some((item) => item.id === row.id)
+      ? prev.map((item) => (item.id === row.id ? row : item))
+      : [row, ...prev]))
+    setEditing(null)
+    onChange()
+  }
+
+  const handleDeleteItem = async (id: string) => {
+    setSaving(true)
+    setError(null)
+    const { error: deleteError } = await supabase.from('digest_custom_items').delete().eq('id', id)
+    setSaving(false)
+    setDeleting(null)
+    if (deleteError) return setError(`Could not delete: ${deleteError.message}`)
+    setCustomItems((prev) => prev.filter((item) => item.id !== id))
+    onChange()
+  }
 
   if (loading) {
     return (
@@ -334,188 +343,149 @@ export default function DigestRunningOrder() {
     )
   }
 
+  const sectionSummary = (key: DigestSectionKey) => {
+    const chosen = chosenOf(key).length
+    if (chosen === 0) return autofill[key] ? 'Fills automatically' : 'Left out'
+    return autofill[key] ? `${chosen} chosen, then automatic` : `Only the ${chosen} chosen`
+  }
+
+  const arrows = (key: string, label: string) => {
+    const index = order.indexOf(key)
+    return (
+      <div className="flex shrink-0">
+        <button onClick={() => handleReorder(key, -1)} disabled={notSetUp || index === 0} aria-label={`Move ${label} up`} title="Move up"
+          className="p-1.5 rounded-md text-[#504F58] hover:bg-black/5 disabled:opacity-25"><ArrowUp size={15} /></button>
+        <button onClick={() => handleReorder(key, 1)} disabled={notSetUp || index === order.length - 1} aria-label={`Move ${label} down`} title="Move down"
+          className="p-1.5 rounded-md text-[#504F58] hover:bg-black/5 disabled:opacity-25"><ArrowDown size={15} /></button>
+      </div>
+    )
+  }
+
+  const itemRow = (item: DigestCustomItem) => {
+    const state = stateOf(item)
+    const lastDay = customItemLastDay(item)
+    const when = state === 'scheduled' ? `From ${formatDay(item.starts_on)}`
+      : state === 'draft' ? null
+      : lastDay ? `${state === 'ended' ? 'Ended' : 'Until'} ${formatDay(lastDay)}` : 'Until taken down'
+
+    return (
+      <li key={item.id} className="border border-[#F3E4BF] bg-[#FFFDF6] rounded-xl">
+        <div className="flex items-center gap-2 sm:gap-3 px-3 py-2.5">
+          {active.includes(item) && arrows(item.id, item.title)}
+          <PenLine size={16} className="hidden sm:block shrink-0 text-[#B7791F]" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[14px] font-semibold text-[#0F1F3D] break-words">{item.title}</p>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 text-[12px] text-[#6B6A73]">
+              <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${STATES[state].cls}`}>{STATES[state].label}</span>
+              <span>{item.repeats ? 'Every time' : 'Once per member'}</span>
+              {when && <span>{when}</span>}
+            </p>
+          </div>
+          <button onClick={() => setEditing(item)} aria-label={`Edit ${item.title}`} title="Edit" className="p-1.5 text-[#504F58] hover:text-navy"><Edit size={16} /></button>
+          <button onClick={() => setDeleting(item.id)} aria-label={`Delete ${item.title}`} title="Delete" className="p-1.5 text-[#8A8F98] hover:text-red-600"><Trash2 size={16} /></button>
+        </div>
+        {deleting === item.id && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 px-3 py-2.5 border-t border-[#F3E4BF]">
+            <p className="mr-auto text-[13px] text-[#181820]">Delete this item? This can&rsquo;t be undone.</p>
+            <button onClick={() => setDeleting(null)} className="px-3 py-1.5 rounded-lg text-[13px] font-semibold text-[#504F58] hover:bg-black/5">Keep it</button>
+            <button onClick={() => handleDeleteItem(item.id)} disabled={saving} className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-[13px] font-semibold disabled:opacity-50">Delete</button>
+          </div>
+        )}
+      </li>
+    )
+  }
+
+  const sectionRow = (config: SectionConfig) => {
+    const Icon = SECTION_ICONS[config.key]
+    const isOpen = open === config.key
+    return (
+      <li key={config.key} className="border border-[#E4E4E8] bg-[#FAFAFA] rounded-xl overflow-hidden">
+        <div className="flex items-center gap-2 sm:gap-3 px-3 py-1">
+          {arrows(config.key, config.label)}
+          <button onClick={() => setOpen(isOpen ? null : config.key)} aria-expanded={isOpen} className="flex-1 min-w-0 flex items-center gap-2 sm:gap-3 py-2 text-left">
+            <Icon size={16} className="hidden sm:block shrink-0 text-[#504F58]" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-semibold text-[#0F1F3D]">{config.label}</span>
+              <span className="block text-[12px] text-[#6B6A73]">{sectionSummary(config.key)}</span>
+            </span>
+            <ChevronDown size={17} className={`shrink-0 text-[#8A8F98] transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+          </button>
+        </div>
+        {isOpen && (
+          <DigestSectionPanel
+            config={config}
+            chosen={chosenOf(config.key)}
+            available={availableOf(config.key)}
+            fills={autofill[config.key]}
+            search={search[config.key]}
+            saving={saving}
+            settingsMissing={notSetUp}
+            onMove={(id, direction) => handleMove(config, id, direction)}
+            onRemove={(id) => handleRemove(config, id)}
+            onAdd={(id) => handleAdd(config, id)}
+            onSearch={(query) => runSearch(config, query)}
+            onAutofill={(enabled) => handleAutofill(config, enabled)}
+          />
+        )}
+      </li>
+    )
+  }
+
   return (
     <div className="bg-white rounded-2xl border border-[#E4E4E8] overflow-hidden">
-      <div className="px-5 py-4 border-b border-[#F1F1F3]">
-        <div className="flex items-center gap-2">
-          <ListOrdered size={16} className="text-[#504F58]" />
-          <h2 className="text-[15px] font-bold text-[#0F1F3D]">What goes in the next round-up</h2>
-          {saving && <Loader size={13} className="animate-spin text-[#8A8F98]" />}
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 px-5 py-4 border-b border-[#F1F1F3]">
+        <div>
+          <div className="flex items-center gap-2">
+            <ListOrdered size={16} className="text-[#504F58]" />
+            <h2 className="text-[15px] font-bold text-[#0F1F3D]">What goes in the round-up</h2>
+            {saving && <Loader size={13} className="animate-spin text-[#8A8F98]" />}
+          </div>
+          <p className="text-[13px] text-[#504F58] mt-1">
+            The email follows this order. Write your own items, or open a section to choose what leads it.
+          </p>
         </div>
-        <p className="text-[13px] text-[#504F58] mt-1">
-          Choose the items you want to lead each section. Leave a section empty to let it fill
-          itself, exactly as it does now.
-        </p>
+        <button onClick={() => setEditing('new')} disabled={notSetUp}
+          className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0F1F3D] text-sm font-semibold text-white hover:bg-[#16294f] disabled:opacity-50">
+          <Plus size={15} /> Write an item
+        </button>
       </div>
 
-      {settingsMissing && (
+      {notSetUp && (
         <div className="mx-5 mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 flex items-start gap-2">
           <AlertTriangle size={14} className="text-amber-600 mt-0.5 shrink-0" />
           <div className="text-[13px] text-amber-900">
-            <p className="font-semibold">Auto-fill can&rsquo;t be changed yet</p>
-            <p className="mt-0.5">{MIGRATION_HINT}</p>
-            <p className="mt-1 text-amber-800">
-              Choosing and ordering items still works, and every section fills automatically in the
-              meantime.
-            </p>
+            <p className="font-semibold">The round-up needs a database update before it can be sent</p>
+            <p className="mt-0.5">Run supabase/add-digest-custom-items.sql in the Supabase SQL editor, then reload this page.</p>
           </div>
         </div>
       )}
 
       {error && (
-        <div className="mx-5 mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 flex items-start gap-2">
+        <div role="alert" className="mx-5 mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 flex items-start gap-2">
           <AlertTriangle size={14} className="text-red-600 mt-0.5 shrink-0" />
           <span className="text-[13px] text-red-800">{error}</span>
         </div>
       )}
 
-      <div className="p-5 space-y-7">
-        {SECTIONS.map((config) => {
-          const chosen = chosenOf(config.key)
-          const available = availableOf(config.key)
-          const fills = autofill[config.key]
-          const remaining = Math.max(0, config.limit - chosen.length)
-
-          return (
-            <div key={config.key} className="border border-[#EFEFF2] rounded-xl overflow-hidden">
-              <div className="flex items-baseline justify-between px-4 py-3 bg-[#FAFAFA] border-b border-[#EFEFF2]">
-                <h3 className="text-[13px] font-bold text-[#0F1F3D]">{config.label}</h3>
-                <span className="text-[11px] text-[#8A8F98]">shows up to {config.limit}</span>
-              </div>
-
-              {/* Chosen */}
-              <div className="px-4 pt-3">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-[#8A8F98] mb-2">
-                  In the next round-up
-                </p>
-
-                {chosen.length === 0 ? (
-                  <p className="text-[13px] text-[#8A8F98] pb-3">
-                    Nothing chosen.{' '}
-                    {fills
-                      ? `The email will pick from ${config.autofillHint} automatically.`
-                      : 'With auto-fill off, this section will be left out of the email entirely.'}
-                  </p>
-                ) : (
-                  <div className="space-y-1 pb-1">
-                    {chosen.map((item, index) => (
-                      <div
-                        key={item.id}
-                        className="flex items-center gap-3 px-3 py-2 rounded-lg bg-[#FFFDF6] border border-[#F3E4BF]"
-                      >
-                        <span className="w-4 text-[12px] font-bold text-[#B7791F] shrink-0">{index + 1}</span>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[13px] text-[#181820] truncate">{item.title}</p>
-                          <p className="text-[11px] text-[#8A8F98]">{fmtDate(item.date)}</p>
-                        </div>
-                        <div className="flex items-center gap-0.5 shrink-0">
-                          <button
-                            onClick={() => handleMove(config, item.id, -1)}
-                            disabled={saving || index === 0}
-                            title="Move up"
-                            className="p-1.5 rounded-md text-[#504F58] hover:bg-white disabled:opacity-25"
-                          >
-                            <ArrowUp size={14} />
-                          </button>
-                          <button
-                            onClick={() => handleMove(config, item.id, 1)}
-                            disabled={saving || index === chosen.length - 1}
-                            title="Move down"
-                            className="p-1.5 rounded-md text-[#504F58] hover:bg-white disabled:opacity-25"
-                          >
-                            <ArrowDown size={14} />
-                          </button>
-                          <button
-                            onClick={() => handleRemove(config, item.id)}
-                            disabled={saving}
-                            title="Remove from the round-up"
-                            className="p-1.5 rounded-md text-[#8A8F98] hover:bg-white hover:text-red-600 disabled:opacity-25"
-                          >
-                            <X size={14} />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Auto-fill */}
-              <div className="flex items-center justify-between gap-4 px-4 py-3 mt-2 border-t border-[#F5F5F7]">
-                <div>
-                  <p className="text-[13px] font-semibold text-[#181820]">
-                    Fill the remaining {remaining === 1 ? 'slot' : 'slots'} automatically
-                  </p>
-                  <p className="text-[12px] text-[#8A8F98] mt-0.5">
-                    {fills
-                      ? chosen.length > 0
-                        ? `${chosen.length} chosen ${chosen.length === 1 ? `${config.noun} leads` : `${config.noun}s lead`}, then up to ${remaining} more picked from ${config.autofillHint}.`
-                        : `Picked from ${config.autofillHint}.`
-                      : chosen.length > 0
-                        ? `Off — the email sends exactly these ${chosen.length}, and nothing else.`
-                        : 'Off — and nothing chosen, so this section will be left out.'}
-                  </p>
-                </div>
-                <Switch
-                  checked={fills}
-                  disabled={saving || settingsMissing}
-                  onCheckedChange={(checked) => handleAutofill(config, checked)}
-                />
-              </div>
-
-              {chosen.length > 0 && (
-                <div className="px-4 pb-3">
-                  <p className="text-[12px] text-[#8A6100] bg-[#FFFBEB] border border-[#F3E4BF] rounded-lg px-3 py-2">
-                    Chosen items go to <strong>every</strong> member of this section, including those
-                    who have already seen them, and stay in every issue until you remove them.
-                  </p>
-                </div>
-              )}
-
-              {/* Add */}
-              <div className="px-4 py-3 border-t border-[#F5F5F7] bg-[#FCFCFD]">
-                <div className="flex items-center justify-between gap-3 mb-2">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#8A8F98]">
-                    Add {config.noun === 'event' ? 'an' : 'a'} {config.noun}
-                  </p>
-                  <div className="relative">
-                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#B3B7BE]" />
-                    <input
-                      value={search[config.key]}
-                      onChange={(e) => runSearch(config, e.target.value)}
-                      placeholder="Search by title..."
-                      className="w-44 sm:w-56 pl-7 pr-2 py-1.5 rounded-lg border border-[#E4E4E8] text-[12px] focus:outline-none focus:ring-2 focus:ring-[#0F1F3D]/10 focus:border-[#0F1F3D]/30"
-                    />
-                  </div>
-                </div>
-
-                {available.length === 0 ? (
-                  <p className="text-[13px] text-[#8A8F98] py-1">
-                    {search[config.key].trim()
-                      ? 'Nothing matches that search.'
-                      : `No other published ${config.noun}s available.`}
-                  </p>
-                ) : (
-                  <div className="max-h-52 overflow-y-auto -mx-1 px-1">
-                    {available.map((item) => (
-                      <button
-                        key={item.id}
-                        onClick={() => handleAdd(config, item.id)}
-                        disabled={saving}
-                        className="w-full flex items-center gap-3 px-2 py-2 rounded-lg text-left hover:bg-white disabled:opacity-40"
-                      >
-                        <Plus size={14} className="text-[#8A8F98] shrink-0" />
-                        <span className="min-w-0 flex-1 text-[13px] text-[#181820] truncate">{item.title}</span>
-                        <span className="text-[11px] text-[#B3B7BE] shrink-0">{fmtDate(item.date)}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )
+      <ul className="p-4 sm:p-5 space-y-2">
+        {order.map((key) => {
+          const config = SECTIONS.find((section) => section.key === key)
+          if (config) return sectionRow(config)
+          const item = active.find(({ id }) => id === key)
+          return item && itemRow(item)
         })}
-      </div>
+      </ul>
+
+      {inactive.length > 0 && (
+        <details className="border-t border-[#F1F1F3] px-4 sm:px-5 py-3" open={inactive.some((item) => item.status === 'draft')}>
+          <summary className="text-[13px] font-semibold text-[#504F58] cursor-pointer">Drafts and finished items ({inactive.length})</summary>
+          <ul className="space-y-2 pt-3 pb-1">{inactive.map(itemRow)}</ul>
+        </details>
+      )}
+
+      {editing && (
+        <DigestItemDialog item={editing === 'new' ? null : editing} onSave={handleSaveItem} onClose={() => setEditing(null)} />
+      )}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { Calendar, Newspaper, Pin, Video, Check } from 'lucide-react'
+import { Calendar, Megaphone, Newspaper, Pin, Video, Check } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
@@ -13,6 +13,8 @@ export interface DigestPreferenceValue {
   includeNews: boolean
   includeVideos: boolean
   includeBulletin: boolean
+  /** Items written by the admin team. */
+  includeCustom: boolean
   /** Empty means every category. */
   newsCategories: string[]
 }
@@ -23,6 +25,7 @@ export const DEFAULT_DIGEST_PREFERENCES: DigestPreferenceValue = {
   includeNews: true,
   includeVideos: true,
   includeBulletin: true,
+  includeCustom: true,
   newsCategories: [],
 }
 
@@ -64,7 +67,7 @@ export function DigestPreferenceFields({
         <div>
           <Label className="text-sm font-medium">How often would you like the round-up?</Label>
           <p className="text-xs text-muted-foreground mt-1">
-            A summary of upcoming events, new posts, bulletin board notices and new videos, with links straight to them.
+            Messages from the club, plus upcoming events, new posts, bulletin board notices and new videos.
           </p>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -112,6 +115,24 @@ export function DigestPreferenceFields({
           {/* What's included */}
           <div className="space-y-4">
             <Label className="text-sm font-medium">What should it include?</Label>
+
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <Megaphone size={18} className="text-muted-foreground mt-0.5 shrink-0" />
+                <div>
+                  <p className="text-sm font-medium text-foreground">Club announcements</p>
+                  <p className="text-xs text-muted-foreground">
+                    Messages and updates written by the Dukes&rsquo; Club team
+                  </p>
+                </div>
+              </div>
+              <Switch
+                checked={value.includeCustom}
+                disabled={disabled}
+                aria-label="Club announcements"
+                onCheckedChange={(checked) => onChange({ ...value, includeCustom: checked })}
+              />
+            </div>
 
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-start gap-3">
@@ -223,7 +244,7 @@ export function DigestPreferenceFields({
               />
             </div>
 
-            {!value.includeEvents && !value.includeNews && !value.includeVideos && !value.includeBulletin && (
+            {!value.includeCustom && !value.includeEvents && !value.includeNews && !value.includeVideos && !value.includeBulletin && (
               <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
                 With everything switched off there&rsquo;s nothing left to send, so you
                 won&rsquo;t receive the round-up at all.

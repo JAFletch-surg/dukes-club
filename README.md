@@ -247,8 +247,9 @@ but nothing depends on it.
 
 ### Round-up digest email
 
-A recurring digest of upcoming events, newly published posts and new videos, sent to members at the
-frequency each of them chooses. Each section fills itself by date unless an admin chooses specific
+The members' newsletter: items written by the admin team (with pictures, videos, links and files),
+upcoming events, newly published posts, bulletin board notices and new videos, in an order the admin
+team sets, sent to members at the frequency each of them chooses. Each built-in section fills itself by date unless an admin chooses specific
 items for it, and can be set to send only those chosen items. Managed in the admin panel (**Admin → Round-Up Email**) — see
 [docs/admin/digest.md](docs/admin/digest.md) for how it behaves and
 [docs/user-guide/email-preferences.md](docs/user-guide/email-preferences.md) for the member-facing
@@ -263,7 +264,10 @@ To enable it on a new environment:
    `digest_rank` column recording which items an admin has chosen.
 3. Run `supabase/add-digest-curation.sql`. This adds `digest_settings`, holding the per-section
    auto-fill switches.
-4. Set `CRON_SECRET` in the Vercel project settings.
+4. Run `supabase/create-bulletin-board.sql`, then `supabase/add-digest-custom-items.sql`. The second
+   adds the admin team's own items, the running order and the matching member preference. Run both
+   before deploying, or the round-up cannot be sent.
+5. Set `CRON_SECRET` in the Vercel project settings.
 
 The schedule lives in `vercel.json` — currently `0 8 * * *`, every morning at 08:00 UTC (9am
 during British Summer Time, 8am in winter). Each run emails only the members who are due, so
